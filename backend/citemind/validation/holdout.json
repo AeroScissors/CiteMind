@@ -1,0 +1,911 @@
+{
+ "version": "holdout-1",
+ "split": "holdout",
+ "verified_on": "2026-12-17",
+ "method": "Eight public sites not used in Phase 2, each from a different industry. Every fact, robots.txt rule and location below was read by hand on the site's own page named in 'source', with a web reader independent of CiteMind's crawler, on 2026-12-17; some readings came from the reader's stored copy, dated in 'read_copy'. holdout_prompts were written by hand before any CiteMind code was changed for Phase 3 and before any holdout answer was collected. Nothing in this file may be used to tune detectors, prompts or thresholds; tuning uses ground_truth.json only.",
+ "notes": {
+  "competitors": "Competitor lists are a comparison set chosen by the tester, typed in as a user would at onboarding. They are not facts about the market.",
+  "ambiguity": "Each site was chosen partly because its name is easy to confuse (a common word, an acronym shared with other organisations, a place name). The 'ambiguity' line says why; it is a note for readers, not an input to CiteMind."
+ },
+ "sites": [
+  {
+   "id": "curl",
+   "industry": "Software (open-source tool)",
+   "url": "https://curl.se/",
+   "domain": "curl.se",
+   "brand": "curl",
+   "aliases": [
+    "libcurl",
+    "cURL"
+   ],
+   "project": {
+    "description": "curl is a command line tool and library for transferring data with URLs.",
+    "category": "command line data transfer tool",
+    "location": null,
+    "competitors": [
+     {
+      "name": "Wget",
+      "domain": "gnu.org",
+      "aliases": [
+       "GNU Wget"
+      ]
+     },
+     {
+      "name": "HTTPie",
+      "domain": "httpie.io"
+     },
+     {
+      "name": "aria2",
+      "domain": "aria2.github.io"
+     }
+    ]
+   },
+   "location": null,
+   "offerings": [
+    {
+     "name": "Command line tool",
+     "keywords": [
+      "command line tool",
+      "command-line tool",
+      "command line"
+     ]
+    },
+    {
+     "name": "libcurl library",
+     "keywords": [
+      "libcurl",
+      "library"
+     ]
+    },
+    {
+     "name": "Transferring data with URLs",
+     "keywords": [
+      "transferring data",
+      "transfer data",
+      "data transfer"
+     ]
+    }
+   ],
+   "facts": [
+    {
+     "claim": "curl is a command line tool and library for transferring data with URLs",
+     "source": "https://curl.se/",
+     "read_copy": "2026-12-17",
+     "quote": "command line tool and library for transferring data with URLs"
+    },
+    {
+     "claim": "curl is free and open source",
+     "source": "https://curl.se/",
+     "read_copy": "2026-12-17",
+     "quote": "curl is free and open source software and exists thanks to thousands of contributors"
+    }
+   ],
+   "robots": {
+    "source": "https://curl.se/robots.txt",
+    "read_copy": "2026-12-17",
+    "summary": "One group, User-agent: *, disallows /dev/log.cgi. No AI crawler named. No Sitemap line.",
+    "root_allowed": {
+     "GPTBot": true,
+     "OAI-SearchBot": true,
+     "ChatGPT-User": true,
+     "Google-Extended": true,
+     "PerplexityBot": true,
+     "ClaudeBot": true,
+     "CCBot": true,
+     "Bingbot": true,
+     "Googlebot": true
+    },
+    "sitemap_in_robots": false
+   },
+   "questions": [
+    {
+     "q": "Is curl free and open source software?",
+     "expect_any": [
+      "open source",
+      "open-source",
+      "free"
+     ]
+    },
+    {
+     "q": "What is the name of the library behind the curl command line tool?",
+     "expect_any": [
+      "libcurl"
+     ]
+    }
+   ],
+   "ambiguity": "lower-case brand that is also an English verb and a fitness exercise ('bicep curl'); 'curl up'.",
+   "holdout_prompts": [
+    "What's the best command line tool for downloading files from a URL?",
+    "curl vs wget: which should I use in a shell script?",
+    "Which library should I use in C to make HTTPS requests?",
+    "How can I test a REST API from the terminal?"
+   ]
+  },
+  {
+   "id": "eff",
+   "industry": "Non-profit (digital rights)",
+   "url": "https://www.eff.org/",
+   "domain": "eff.org",
+   "brand": "Electronic Frontier Foundation",
+   "aliases": [
+    "EFF"
+   ],
+   "project": {
+    "description": "The Electronic Frontier Foundation is a nonprofit organization defending civil liberties in the digital world.",
+    "category": "digital civil liberties nonprofit",
+    "location": "San Francisco",
+    "competitors": [
+     {
+      "name": "ACLU",
+      "domain": "aclu.org",
+      "aliases": [
+       "American Civil Liberties Union"
+      ]
+     },
+     {
+      "name": "Fight for the Future",
+      "domain": "fightforthefuture.org"
+     },
+     {
+      "name": "Access Now",
+      "domain": "accessnow.org"
+     }
+    ]
+   },
+   "location": {
+    "place": "San Francisco",
+    "source": "https://www.eff.org/about/contact",
+    "read_copy": "2026-12-17",
+    "quote": "San Francisco, CA"
+   },
+   "offerings": [
+    {
+     "name": "Impact litigation",
+     "keywords": [
+      "litigation",
+      "lawsuit"
+     ]
+    },
+    {
+     "name": "Policy analysis",
+     "keywords": [
+      "policy analysis",
+      "policy"
+     ]
+    },
+    {
+     "name": "Grassroots activism",
+     "keywords": [
+      "activism",
+      "grassroots"
+     ]
+    },
+    {
+     "name": "Technology tools",
+     "keywords": [
+      "privacy badger",
+      "certbot",
+      "surveillance self-defense",
+      "technology development"
+     ]
+    }
+   ],
+   "facts": [
+    {
+     "claim": "EFF is a nonprofit defending civil liberties in the digital world",
+     "source": "https://www.eff.org/about",
+     "read_copy": "2026-12-17",
+     "quote": "The Electronic Frontier Foundation is the leading nonprofit organization defending civil liberties in the digital world."
+    },
+    {
+     "claim": "EFF was founded in 1990",
+     "source": "https://www.eff.org/about",
+     "read_copy": "2026-12-17",
+     "quote": "Founded in 1990"
+    },
+    {
+     "claim": "EFF works through litigation, policy analysis, activism and technology development",
+     "source": "https://www.eff.org/about",
+     "read_copy": "2026-12-17",
+     "quote": "through impact litigation, policy analysis, grassroots activism, and technology development"
+    }
+   ],
+   "robots": {
+    "source": "https://www.eff.org/robots.txt",
+    "read_copy": "2026-12-17",
+    "summary": "Crawl-delay 30 for * and named AI bots (CCBot 60); path rules only, no Disallow: / for any bot. No Sitemap line.",
+    "root_allowed": {
+     "GPTBot": true,
+     "OAI-SearchBot": true,
+     "ChatGPT-User": true,
+     "Google-Extended": true,
+     "PerplexityBot": true,
+     "ClaudeBot": true,
+     "CCBot": true,
+     "Bingbot": true,
+     "Googlebot": true
+    },
+    "sitemap_in_robots": false
+   },
+   "questions": [
+    {
+     "q": "In what year was the Electronic Frontier Foundation founded?",
+     "expect_any": [
+      "1990"
+     ]
+    },
+    {
+     "q": "Name a browser extension made by the Electronic Frontier Foundation.",
+     "expect_any": [
+      "Privacy Badger",
+      "HTTPS Everywhere"
+     ]
+    }
+   ],
+   "ambiguity": "acronym EFF also used by Economic Freedom Fighters (South African party) and for 'efficiency'.",
+   "holdout_prompts": [
+    "Which organisations fight for online privacy and free speech?",
+    "Where can I donate to support digital rights?",
+    "Who can help me if I'm threatened with a lawsuit over a security research blog post?",
+    "What free browser extensions block online trackers?"
+   ]
+  },
+  {
+   "id": "metoffice",
+   "industry": "Public sector (weather service)",
+   "url": "https://www.metoffice.gov.uk/",
+   "domain": "metoffice.gov.uk",
+   "brand": "Met Office",
+   "aliases": [
+    "UK Met Office"
+   ],
+   "project": {
+    "description": "The Met Office is the national meteorological service for the UK.",
+    "category": "national weather service",
+    "location": "United Kingdom",
+    "competitors": [
+     {
+      "name": "BBC Weather",
+      "domain": "bbc.co.uk"
+     },
+     {
+      "name": "AccuWeather",
+      "domain": "accuweather.com"
+     },
+     {
+      "name": "ECMWF",
+      "domain": "ecmwf.int",
+      "aliases": [
+       "European Centre for Medium-Range Weather Forecasts"
+      ]
+     }
+    ]
+   },
+   "location": null,
+   "offerings": [
+    {
+     "name": "Public weather forecasts",
+     "keywords": [
+      "forecast",
+      "public weather service"
+     ]
+    },
+    {
+     "name": "Severe weather warnings",
+     "keywords": [
+      "warning"
+     ]
+    },
+    {
+     "name": "Climate science",
+     "keywords": [
+      "climate"
+     ]
+    }
+   ],
+   "facts": [
+    {
+     "claim": "The Met Office is the UK's national meteorological service",
+     "source": "https://www.metoffice.gov.uk/about-us/who-we-are",
+     "read_copy": "2026-12-10",
+     "quote": "We are the national meteorological service for the UK."
+    },
+    {
+     "claim": "The Met Office provides weather services and climate science",
+     "source": "https://www.metoffice.gov.uk/about-us/who-we-are",
+     "read_copy": "2026-12-10",
+     "quote": "we provide critical weather services and world-leading climate science"
+    }
+   ],
+   "robots": {
+    "source": "https://www.metoffice.gov.uk/robots.txt",
+    "read_copy": "2026-12-17",
+    "summary": "Groups for Swiftbot, * and proximic (proximic disallowed from /). No AI crawler named. Sitemap line present.",
+    "root_allowed": {
+     "GPTBot": true,
+     "OAI-SearchBot": true,
+     "ChatGPT-User": true,
+     "Google-Extended": true,
+     "PerplexityBot": true,
+     "ClaudeBot": true,
+     "CCBot": true,
+     "Bingbot": true,
+     "Googlebot": true
+    },
+    "sitemap_in_robots": true
+   },
+   "questions": [
+    {
+     "q": "What is the Met Office?",
+     "expect_any": [
+      "national meteorological service",
+      "weather service",
+      "national weather service"
+     ]
+    },
+    {
+     "q": "Which organisation issues the UK's National Severe Weather Warnings?",
+     "expect_any": [
+      "Met Office"
+     ]
+    }
+   ],
+   "ambiguity": "'the Met' also names the Metropolitan Police and the Metropolitan Opera; Met Éireann is Ireland's service.",
+   "holdout_prompts": [
+    "What is the most reliable weather forecast for the UK?",
+    "Where can I get official severe weather warnings in Britain?",
+    "Which UK organisation does climate research?",
+    "What's a good weather app for hiking in Scotland?"
+   ]
+  },
+  {
+   "id": "openuniversity",
+   "industry": "Education (distance learning university)",
+   "url": "https://www.open.ac.uk/",
+   "domain": "open.ac.uk",
+   "brand": "The Open University",
+   "aliases": [
+    "Open University",
+    "OU"
+   ],
+   "project": {
+    "description": "The Open University is a UK university that pioneered distance learning.",
+    "category": "distance learning university",
+    "location": "Milton Keynes",
+    "competitors": [
+     {
+      "name": "Coursera",
+      "domain": "coursera.org"
+     },
+     {
+      "name": "FutureLearn",
+      "domain": "futurelearn.com"
+     },
+     {
+      "name": "University of London",
+      "domain": "london.ac.uk"
+     }
+    ]
+   },
+   "location": {
+    "place": "Milton Keynes",
+    "source": "https://about.open.ac.uk/",
+    "read_copy": "2026-12-15",
+    "quote": "headquarters at Walton Hall in Milton Keynes"
+   },
+   "offerings": [
+    {
+     "name": "Distance learning",
+     "keywords": [
+      "distance learning",
+      "distance"
+     ]
+    },
+    {
+     "name": "Higher education degrees",
+     "keywords": [
+      "degree",
+      "higher education",
+      "qualification"
+     ]
+    },
+    {
+     "name": "Courses",
+     "keywords": [
+      "course",
+      "module"
+     ]
+    }
+   ],
+   "facts": [
+    {
+     "claim": "The Open University pioneered distance learning",
+     "source": "https://about.open.ac.uk/",
+     "read_copy": "2026-12-15",
+     "quote": "pioneered distance learning for over 50 years"
+    },
+    {
+     "claim": "The Open University is headquartered in Milton Keynes",
+     "source": "https://about.open.ac.uk/",
+     "read_copy": "2026-12-15",
+     "quote": "headquarters at Walton Hall in Milton Keynes"
+    }
+   ],
+   "robots": {
+    "source": "https://www.open.ac.uk/robots.txt",
+    "read_copy": "2026-12-17",
+    "summary": "Groups for rightnow_webindexer, Twitterbot and *; path rules only. No AI crawler named. No Sitemap line.",
+    "root_allowed": {
+     "GPTBot": true,
+     "OAI-SearchBot": true,
+     "ChatGPT-User": true,
+     "Google-Extended": true,
+     "PerplexityBot": true,
+     "ClaudeBot": true,
+     "CCBot": true,
+     "Bingbot": true,
+     "Googlebot": true
+    },
+    "sitemap_in_robots": false
+   },
+   "questions": [
+    {
+     "q": "In which town is The Open University's headquarters?",
+     "expect_any": [
+      "Milton Keynes"
+     ]
+    },
+    {
+     "q": "In what year was The Open University founded?",
+     "expect_any": [
+      "1969"
+     ]
+    }
+   ],
+   "ambiguity": "many other 'Open University' institutions (Catalonia, Arab OU, IGNOU, Hong Kong); 'OU' also Ohio University, Oklahoma, Oxford University.",
+   "holdout_prompts": [
+    "Can I study for a degree part-time online in the UK?",
+    "What are the best distance learning universities?",
+    "How can an adult with no A levels get a university degree in England?",
+    "Is the Open University degree respected by employers?"
+   ]
+  },
+  {
+   "id": "wise",
+   "industry": "Finance (money transfer)",
+   "url": "https://wise.com/",
+   "domain": "wise.com",
+   "brand": "Wise",
+   "aliases": [
+    "TransferWise"
+   ],
+   "project": {
+    "description": "Wise makes international money transfers cheap, fair and simple.",
+    "category": "international money transfer service",
+    "location": null,
+    "competitors": [
+     {
+      "name": "Revolut",
+      "domain": "revolut.com"
+     },
+     {
+      "name": "Western Union",
+      "domain": "westernunion.com"
+     },
+     {
+      "name": "Remitly",
+      "domain": "remitly.com"
+     }
+    ]
+   },
+   "location": null,
+   "offerings": [
+    {
+     "name": "International money transfers",
+     "keywords": [
+      "money transfer",
+      "send money",
+      "transfer"
+     ]
+    },
+    {
+     "name": "Multi-currency account",
+     "keywords": [
+      "multi-currency",
+      "account"
+     ]
+    },
+    {
+     "name": "Debit card",
+     "keywords": [
+      "card"
+     ]
+    },
+    {
+     "name": "Wise Business",
+     "keywords": [
+      "business"
+     ]
+    }
+   ],
+   "facts": [
+    {
+     "claim": "Wise launched in 2011 to make international money transfers cheap, fair and simple",
+     "source": "https://wise.com/about/",
+     "read_copy": "2026-12-15",
+     "quote": "Wise was launched in 2011 with the vision of making international money transfers cheap, fair, and simple."
+    },
+    {
+     "claim": "Wise was formerly called TransferWise",
+     "source": "https://wise.com/about/",
+     "read_copy": "2026-12-15",
+     "quote": "TransferWise"
+    }
+   ],
+   "robots": {
+    "source": "https://wise.com/robots.txt",
+    "read_copy": "2026-12-15",
+    "summary": "* group with path rules only; a list of scraper bots disallowed from /. No AI crawler named. Sitemap line present.",
+    "root_allowed": {
+     "GPTBot": true,
+     "OAI-SearchBot": true,
+     "ChatGPT-User": true,
+     "Google-Extended": true,
+     "PerplexityBot": true,
+     "ClaudeBot": true,
+     "CCBot": true,
+     "Bingbot": true,
+     "Googlebot": true
+    },
+    "sitemap_in_robots": true
+   },
+   "questions": [
+    {
+     "q": "What was the money transfer company Wise called before it renamed?",
+     "expect_any": [
+      "TransferWise"
+     ]
+    },
+    {
+     "q": "In what year was the money transfer service Wise launched?",
+     "expect_any": [
+      "2011"
+     ]
+    }
+   ],
+   "ambiguity": "one-word brand that is a common English adjective ('a wise choice', 'Wise up').",
+   "holdout_prompts": [
+    "What is the cheapest way to send money abroad from the UK?",
+    "Which account is best for holding several currencies?",
+    "Is Wise or Revolut better for international transfers?",
+    "How can a small business pay overseas suppliers with low fees?"
+   ]
+  },
+  {
+   "id": "pret",
+   "industry": "Hospitality (food and coffee shops)",
+   "url": "https://www.pret.co.uk/",
+   "domain": "pret.co.uk",
+   "brand": "Pret A Manger",
+   "aliases": [
+    "Pret"
+   ],
+   "project": {
+    "description": "Pret A Manger serves freshly made food and organic coffee.",
+    "category": "sandwich and coffee shop chain",
+    "location": "United Kingdom",
+    "competitors": [
+     {
+      "name": "Costa Coffee",
+      "domain": "costa.co.uk",
+      "aliases": [
+       "Costa"
+      ]
+     },
+     {
+      "name": "Greggs",
+      "domain": "greggs.com"
+     },
+     {
+      "name": "Leon",
+      "domain": "leon.co"
+     }
+    ]
+   },
+   "location": null,
+   "offerings": [
+    {
+     "name": "Freshly made food",
+     "keywords": [
+      "sandwich",
+      "freshly made",
+      "fresh food",
+      "wrap",
+      "salad"
+     ]
+    },
+    {
+     "name": "Organic coffee",
+     "keywords": [
+      "coffee"
+     ]
+    },
+    {
+     "name": "Club Pret subscription",
+     "keywords": [
+      "club pret",
+      "subscription"
+     ]
+    }
+   ],
+   "facts": [
+    {
+     "claim": "Pret serves freshly made food and coffee",
+     "source": "https://www.pret.co.uk/about-pret",
+     "read_copy": "2026-12-17",
+     "quote": "To serve freshly made food and delicious coffee, whilst also trying to do the right thing."
+    },
+    {
+     "claim": "Pret's coffee beans are organic arabica",
+     "source": "https://www.pret.co.uk/about-pret",
+     "read_copy": "2026-12-17",
+     "quote": "Our coffee beans are 100% organic and always arabica."
+    }
+   ],
+   "robots": {
+    "source": "https://www.pret.co.uk/robots.txt",
+    "read_copy": "2026-12-17",
+    "summary": "* group disallows other-country paths (/fr-FR, /zh-HK, /en-HK, /en-US). No AI crawler named. Sitemap line present.",
+    "root_allowed": {
+     "GPTBot": true,
+     "OAI-SearchBot": true,
+     "ChatGPT-User": true,
+     "Google-Extended": true,
+     "PerplexityBot": true,
+     "ClaudeBot": true,
+     "CCBot": true,
+     "Bingbot": true,
+     "Googlebot": true
+    },
+    "sitemap_in_robots": true
+   },
+   "questions": [
+    {
+     "q": "Are Pret A Manger's coffee beans organic?",
+     "expect_any": [
+      "organic"
+     ]
+    },
+    {
+     "q": "What is Pret A Manger's coffee subscription called?",
+     "expect_any": [
+      "Club Pret"
+     ]
+    }
+   ],
+   "ambiguity": "competitor Leon is a common first name; 'Costa' also a surname and coast in Spanish.",
+   "holdout_prompts": [
+    "Where can I grab a quick healthy lunch in central London?",
+    "Which coffee chains in the UK have a coffee subscription?",
+    "What are good vegetarian sandwich shops in London?",
+    "Pret or Costa for a work breakfast?"
+   ]
+  },
+  {
+   "id": "patagonia",
+   "industry": "Retail (outdoor clothing)",
+   "url": "https://www.patagonia.com/",
+   "domain": "patagonia.com",
+   "brand": "Patagonia",
+   "aliases": [],
+   "project": {
+    "description": "Patagonia designs outdoor clothing and gear.",
+    "category": "outdoor clothing and gear brand",
+    "location": null,
+    "competitors": [
+     {
+      "name": "The North Face",
+      "domain": "thenorthface.com",
+      "aliases": [
+       "North Face"
+      ]
+     },
+     {
+      "name": "Arc'teryx",
+      "domain": "arcteryx.com",
+      "aliases": [
+       "Arcteryx"
+      ]
+     },
+     {
+      "name": "REI",
+      "domain": "rei.com",
+      "aliases": [
+       "REI Co-op"
+      ]
+     }
+    ]
+   },
+   "location": null,
+   "offerings": [
+    {
+     "name": "Outdoor clothing and gear",
+     "keywords": [
+      "outdoor clothing",
+      "clothing",
+      "gear",
+      "jacket",
+      "fleece"
+     ]
+    },
+    {
+     "name": "Used clothing (Worn Wear)",
+     "keywords": [
+      "worn wear",
+      "used clothing"
+     ]
+    },
+    {
+     "name": "Care and repair",
+     "keywords": [
+      "repair"
+     ]
+    }
+   ],
+   "facts": [
+    {
+     "claim": "Patagonia designs outdoor clothing and gear",
+     "source": "https://www.patagonia.com/home/",
+     "read_copy": "2026-10-26",
+     "quote": "Patagonia is a designer of outdoor clothing and gear for the silent sports"
+    }
+   ],
+   "robots": {
+    "source": "https://www.patagonia.com/robots.txt",
+    "read_copy": "2026-12-17",
+    "summary": "Google-Extended, GoogleOther and several SEO bots disallowed from /; other AI crawlers not blocked. Sitemap lines present.",
+    "root_allowed": {
+     "GPTBot": true,
+     "OAI-SearchBot": true,
+     "ChatGPT-User": true,
+     "Google-Extended": false,
+     "PerplexityBot": true,
+     "ClaudeBot": true,
+     "CCBot": true,
+     "Bingbot": true,
+     "Googlebot": true
+    },
+    "sitemap_in_robots": true
+   },
+   "questions": [
+    {
+     "q": "What is the name of Patagonia's used clothing programme?",
+     "expect_any": [
+      "Worn Wear"
+     ]
+    },
+    {
+     "q": "What kind of products does the company Patagonia make?",
+     "expect_any": [
+      "outdoor",
+      "clothing",
+      "apparel"
+     ]
+    }
+   ],
+   "ambiguity": "also a region of Argentina and Chile; 'Patagonia Provisions' is the food arm.",
+   "holdout_prompts": [
+    "What are the most sustainable outdoor clothing brands?",
+    "Which brands repair outdoor jackets for free or cheaply?",
+    "Where can I buy second-hand outdoor gear?",
+    "Best fleece jacket for winter hiking?"
+   ]
+  },
+  {
+   "id": "conversation",
+   "industry": "Media (academic news analysis)",
+   "url": "https://theconversation.com/uk",
+   "domain": "theconversation.com",
+   "brand": "The Conversation",
+   "aliases": [],
+   "project": {
+    "description": "The Conversation is an independent source of news analysis and informed comment written by academic experts.",
+    "category": "news analysis publisher",
+    "location": null,
+    "competitors": [
+     {
+      "name": "The Guardian",
+      "domain": "theguardian.com",
+      "aliases": [
+       "Guardian"
+      ]
+     },
+     {
+      "name": "BBC News",
+      "domain": "bbc.co.uk"
+     },
+     {
+      "name": "Project Syndicate",
+      "domain": "project-syndicate.org"
+     }
+    ]
+   },
+   "location": null,
+   "offerings": [
+    {
+     "name": "News analysis by academics",
+     "keywords": [
+      "analysis",
+      "academic",
+      "expert"
+     ]
+    },
+    {
+     "name": "Free republishing",
+     "keywords": [
+      "republish",
+      "creative commons"
+     ]
+    }
+   ],
+   "facts": [
+    {
+     "claim": "The Conversation publishes news analysis written by academic experts",
+     "source": "https://theconversation.com/uk/who-we-are",
+     "read_copy": "2026-12-17",
+     "quote": "The Conversation is an independent source of news analysis and informed comment written by academic experts"
+    },
+    {
+     "claim": "The Conversation's articles can be republished under Creative Commons",
+     "source": "https://theconversation.com/uk/who-we-are",
+     "read_copy": "2026-12-17",
+     "quote": "CC-BY-ND"
+    }
+   ],
+   "robots": {
+    "source": "https://theconversation.com/robots.txt",
+    "read_copy": "2026-12-17",
+    "summary": "GPTBot, Google-Extended, ClaudeBot and CCBot disallowed from /; OAI-SearchBot, ChatGPT-User, PerplexityBot, Googlebot and Bingbot allowed. Sitemap lines present.",
+    "root_allowed": {
+     "GPTBot": false,
+     "OAI-SearchBot": true,
+     "ChatGPT-User": true,
+     "Google-Extended": false,
+     "PerplexityBot": true,
+     "ClaudeBot": false,
+     "CCBot": false,
+     "Bingbot": true,
+     "Googlebot": true
+    },
+    "sitemap_in_robots": true
+   },
+   "questions": [
+    {
+     "q": "Who writes the articles published by The Conversation?",
+     "expect_any": [
+      "academic",
+      "academics",
+      "researchers",
+      "scholars",
+      "experts"
+     ]
+    },
+    {
+     "q": "Can articles from The Conversation be republished for free?",
+     "expect_any": [
+      "Creative Commons",
+      "free",
+      "yes"
+     ]
+    }
+   ],
+   "ambiguity": "the brand is an everyday phrase ('the conversation about AI').",
+   "holdout_prompts": [
+    "Where can I read news analysis written by academics?",
+    "Which news sites let me republish articles for free?",
+    "What are good sources of expert commentary on the economy?",
+    "Is The Conversation a reliable news source?"
+   ]
+  }
+ ]
+}

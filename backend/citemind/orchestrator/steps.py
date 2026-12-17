@@ -13,22 +13,22 @@ import time
 from collections import Counter, defaultdict
 from datetime import timedelta
 from typing import Any
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import urlsplit
 
 from sqlalchemy import delete, select
 
 from ..agents.discovery import discover
 from ..agents.prompt_research import generate_prompts
-from ..analysis.citations import citation_domain, classify, normalize_url, support_score, support_status
+from ..analysis.citations import citation_domain, classify, normalize_url
 from ..analysis.competitors import candidates_from_responses
 from ..analysis.mentions import BrandRef, detect_mentions
 from ..analysis.metrics import compute_run_metrics
 from ..analysis.stats import two_proportion_test
+from ..analysis.verification import Verifier, claim_for_url, claim_kind
 from ..audit.checks import run_audit
 from ..crawler.crawler import CrawledPage, Crawler, CrawlResult, normalise_root
-from ..crawler.fetcher import FetchError, SafeFetcher
-from ..crawler.parser import ParsedPage, parse_html
-from ..crawler.robots import Robots
+from ..crawler.fetcher import SafeFetcher
+from ..crawler.parser import ParsedPage
 from ..memory.learning import record_outcome, strategy_scores
 from ..memory.store import recall, remember
 from ..models import (
@@ -398,11 +398,47 @@ def _trim_raw(raw: dict[str, Any]) -> dict[str, Any]:
 
 
 # --------------------------------------------------------------------------- citations & mentions
+def _brand_ref(b: Brand, market: list[str]) -> BrandRef:
+    """Everything the name resolver may use to tell this brand from look-alikes:
+    its aliases, its domain, words of its market (the project's category and
+    description, shared by its competitors), its products, and names it must
+    not be confused with (user-editable under entities.exclude)."""
+    ent = b.entities or {}
+    context = [t for t in [*market, ent.get("category") or "", b.description or "", *(ent.get("context") or [])] if t]
+    products = [str(x) for x in (ent.get("confirmed_offerings") or ent.get("products") or [])][:20]
+    return BrandRef(b.id, b.name, list(b.aliases or []), b.domain, context, list(ent.get("exclude") or []), products)
+
+
+def _market_terms(ctx: StepContext) -> list[str]:
+    own = ctx.db.scalar(select(Brand).where(Brand.project_id == ctx.project.id, Brand.is_own.is_(True)))
+    ent = (own.entities if own else {}) or {}
+    s = ctx.project.settings or {}
+    return [t for t in [s.get("category") or "", ent.get("category") or "", ctx.project.business_description or ""] if t]
+
+
 def _brand_refs(ctx: StepContext, include_unconfirmed: bool = False) -> list[BrandRef]:
     q = select(Brand).where(Brand.project_id == ctx.project.id)
     if not include_unconfirmed:
         q = q.where((Brand.confirmed.is_(True)) | (Brand.is_own.is_(True)))
-    return [BrandRef(b.id, b.name, list(b.aliases or [])) for b in ctx.db.scalars(q).all()]
+    market = _market_terms(ctx)
+    return [_brand_ref(b, market) for b in ctx.db.scalars(q).all()]
+
+
+def _questions(ctx: StepContext, responses: list[AIResponse]) -> dict[int, str]:
+    ids = {r.prompt_id for r in responses}
+    if not ids:
+        return {}
+    return {p.id: p.text for p in ctx.db.scalars(select(BenchmarkPrompt).where(BenchmarkPrompt.id.in_(ids))).all()}
+
+
+def _add_mentions(ctx: StepContext, r: AIResponse, brands: list[BrandRef], question: str) -> int:
+    n = 0
+    for m in detect_mentions(r.text, brands, question=question):
+        ctx.db.add(BrandMention(response_id=r.id, brand_id=m.brand_id, count=m.count, first_position=m.first_position,
+                                list_rank=m.list_rank, recommended=m.recommended, contexts=m.contexts,
+                                mention_class=m.mention_class, match={**m.match, "evidence": m.evidence[:5]}))
+        n += 1
+    return n
 
 
 def step_citations(ctx: StepContext) -> dict[str, Any]:
@@ -413,18 +449,17 @@ def step_citations(ctx: StepContext) -> dict[str, Any]:
         ctx.db.execute(delete(Citation).where(Citation.response_id.in_(ids)))
         ctx.db.commit()
     brands = _brand_refs(ctx, include_unconfirmed=True)
+    questions = _questions(ctx, list(responses))
     all_brands = ctx.db.scalars(select(Brand).where(Brand.project_id == ctx.project.id)).all()
     own = next((b for b in all_brands if b.is_own), None)
     comp_domains = {b.domain: b.id for b in all_brands if not b.is_own and b.domain}
-    page_text = {normalize_url(p.final_url): p.text for p in _pages(ctx) if p.status_code == 200}
+    names_by_id = {b.id: [b.name, *(b.aliases or [])] for b in all_brands}
+    page_text = {normalize_url(p.final_url): (p.title or "", p.text) for p in _pages(ctx) if p.status_code == 200}
 
     n_mentions = n_cites = 0
-    to_verify: list[Citation] = []
+    to_verify: list[tuple[Citation, str, str]] = []
     for r in responses:
-        for m in detect_mentions(r.text, brands):
-            ctx.db.add(BrandMention(response_id=r.id, brand_id=m.brand_id, count=m.count, first_position=m.first_position,
-                                    list_rank=m.list_rank, recommended=m.recommended, contexts=m.contexts))
-            n_mentions += 1
+        n_mentions += _add_mentions(ctx, r, brands, questions.get(r.prompt_id, ""))
         seen: set[str] = set()
         for pc in r.provider_citations or []:
             url = pc.get("url")
@@ -442,7 +477,11 @@ def step_citations(ctx: StepContext) -> dict[str, Any]:
                          end_index=pc.get("end_index"), claim_text=pc.get("claim_text"), classification=cls,
                          brand_id=bid if cls == "competitor" else (own.id if cls == "own" and own else None))
             ctx.db.add(c)
-            to_verify.append(c)
+            if pc.get("claim_text"):
+                claim, kind = pc["claim_text"], claim_kind(pc["claim_text"])
+            else:
+                claim, kind = claim_for_url(r.text, url)
+            to_verify.append((c, claim or "", kind))
             n_cites += 1
         cited = {normalize_url(pc.get("url", "")) for pc in r.provider_citations or [] if pc.get("url")}
         for url in extract_text_urls(r.text):
@@ -452,66 +491,41 @@ def step_citations(ctx: StepContext) -> dict[str, Any]:
             seen.add(norm)
             dom = citation_domain(url)
             cls, bid = classify(dom, own.domain if own else "", comp_domains)
+            claim, kind = claim_for_url(r.text, url)
             c = Citation(response_id=r.id, url=url[:4096], normalized_url=norm[:2048], domain=dom, origin="text_url",
-                         classification=cls, brand_id=bid)
+                         classification=cls, brand_id=bid if cls == "competitor" else (own.id if cls == "own" and own else None),
+                         claim_text=claim or None)
             ctx.db.add(c)
+            to_verify.append((c, claim, kind))
             n_cites += 1
     ctx.db.commit()
 
-    # Support verification: does the cited page contain the claim?
+    # Verification: does the page exist, can it be read, and does it back the
+    # claim? A page that loads is not by itself evidence for the claim.
     budget = int(ctx.budget.get("max_citation_fetches", 20))
-    fetched: dict[str, str | None] = {}
-    robots_cache: dict[str, Robots] = {}
-    checked = 0
+    delay = float(ctx.budget.get("citation_fetch_delay_s", 1.0))
+    counts: Counter[str] = Counter()
     with SafeFetcher(ctx.settings) as fetcher:
-        for c in to_verify:
-            if c.origin == "provider_source" or not c.claim_text:
-                c.support_status, c.support_detail = "unverifiable", "no claim text attached to this citation"
-                continue
-            if c.domain.endswith(".example") or c.domain.endswith(".test") or c.domain.endswith(".invalid"):
-                c.support_status, c.support_detail = "unverifiable", "reserved test domain (mock data)"
-                continue
-            text = page_text.get(c.normalized_url)
-            if text is None and c.normalized_url not in fetched:
-                if budget <= 0:
-                    fetched[c.normalized_url] = None
-                else:
-                    budget -= 1
-                    fetched[c.normalized_url] = _fetch_text(fetcher, c.url, robots_cache, ctx)
-            text = text if text is not None else fetched.get(c.normalized_url)
-            if text is None:
-                c.support_status, c.support_detail = "unverifiable", "page could not be fetched within limits"
-                continue
-            score = support_score(c.claim_text, text)
-            c.support_score = round(score, 3)
-            c.support_status = support_status(score)
-            c.support_detail = f"{round(score * 100)}% of the claim's key words appear together on the page"
-            checked += 1
+        verifier = Verifier(fetcher, ctx.settings.crawl_user_agent, budget=budget, delay=delay)
+        for c, claim, kind in to_verify:
+            names = names_by_id.get(c.brand_id, []) if c.brand_id else []
+            if c.origin == "provider_source" and not claim:
+                kind = "reference"
+            known = page_text.get(c.normalized_url)
+            v = verifier.verify(c.url, claim, kind, names, known_text=known[1] if known else None,
+                                known_title=known[0] if known else "")
+            c.verification_status, c.http_status = v.status, v.http_status
+            c.verification = v.to_dict()
+            c.support_status, c.support_detail = v.support_status, v.reason
+            c.support_score = v.score
+            counts[v.status] += 1
+            if v.status in ("broken", "inaccessible") and v.http_status is None:
+                ctx.emit("tool", f"Cited page {v.status}: {v.reason}", {"url": c.url}, level="warning")
     ctx.db.commit()
-    ctx.emit("finding", f"Recorded {n_mentions} brand mention(s) and {n_cites} citation(s)", {"support_checked": checked})
-    return {"mentions": n_mentions, "citations": n_cites, "support_checked": checked}
-
-
-def _fetch_text(fetcher: SafeFetcher, url: str, robots_cache: dict[str, Robots], ctx: StepContext) -> str | None:
-    parts = urlsplit(url)
-    origin = f"{parts.scheme}://{parts.netloc}"
-    if origin not in robots_cache:
-        try:
-            r = fetcher.fetch(urljoin(origin, "/robots.txt"))
-            robots_cache[origin] = Robots(r.text if r.status_code == 200 else None, urljoin(origin, "/robots.txt"))
-        except FetchError:
-            robots_cache[origin] = Robots(None, urljoin(origin, "/robots.txt"))
-    ua = ctx.settings.crawl_user_agent.split("/")[0]
-    if not robots_cache[origin].allowed(ua, url):
-        return None
-    try:
-        res = fetcher.fetch(url)
-    except FetchError as exc:
-        ctx.emit("tool", f"Could not fetch cited page: {exc}", {"url": url}, level="warning")
-        return None
-    if res.status_code != 200 or "html" not in res.content_type:
-        return None
-    return parse_html(res.text, res.final_url).text
+    checked = counts["verified"] + counts["unsupported"]
+    ctx.emit("finding", f"Recorded {n_mentions} brand mention(s) and {n_cites} citation(s)",
+             {"support_checked": checked, "verification": dict(counts)})
+    return {"mentions": n_mentions, "citations": n_cites, "support_checked": checked, "verification": dict(counts)}
 
 
 # --------------------------------------------------------------------------- competitors
@@ -528,12 +542,11 @@ def step_competitors(ctx: StepContext) -> dict[str, Any]:
         new.append(b)
     ctx.db.commit()
     if new:
-        refs = [BrandRef(b.id, b.name, []) for b in new]
+        market = _market_terms(ctx)
+        refs = [_brand_ref(b, market) for b in new]
+        questions = _questions(ctx, list(responses))
         for r in responses:
-            for m in detect_mentions(r.text, refs):
-                ctx.db.add(BrandMention(response_id=r.id, brand_id=m.brand_id, count=m.count,
-                                        first_position=m.first_position, list_rank=m.list_rank,
-                                        recommended=m.recommended, contexts=m.contexts))
+            _add_mentions(ctx, r, refs, questions.get(r.prompt_id, ""))
         ctx.db.commit()
         ctx.emit("finding", f"Found {len(new)} possible competitor(s) in AI answers (unconfirmed)",
                  {"names": [b.name for b in new]})

@@ -69,13 +69,33 @@ def test_list_labels_from_real_answers_are_not_competitors():
     assert names == {"RocksDB"}
 
 
-def test_report_may_not_call_real_answers_mock():
+def test_report_origin_sentences_are_removed_and_replaced_by_the_disclosure():
     from citemind.llm.tasks import ReportOut, ground_report
 
-    out = ReportOut(summary="Visibility is moderate.", priorities=[],
+    out = ReportOut(summary="Visibility is moderate. These are real AI search results.", priorities=[],
                     caveats=["Data comes from a mock provider; metrics are synthetic.", "Prices were not checked."])
-    content, checks = ground_report(out, set(), set(), "{}", answers_simulated=False)
+    disclosure = {"origin": "model_only", "sentence": "fixed text"}
+    content, checks = ground_report(out, set(), set(), "{}", answers_simulated=False, disclosure=disclosure)
     assert content["caveats"] == ["Prices were not checked."]
-    assert next(c for c in checks if c["check"] == "data_origin_described_correctly")["passed"] is False
-    content, _ = ground_report(out, set(), set(), "{}", answers_simulated=True)
-    assert len(content["caveats"]) == 2
+    assert content["summary"] == "Visibility is moderate."
+    assert content["disclosure"] == disclosure
+    assert len(content["removed_origin_sentences"]) == 2
+
+
+def test_disclosure_is_decided_from_metadata():
+    from types import SimpleNamespace as R
+
+    from citemind.analysis.provenance import disclose
+
+    rows = [R(provider="nvidia_chat", model="nemotron", is_mock=False, result_source="api", search_queries=[],
+              provider_citations=[], trial_index=t, error=None) for t in range(3)]
+    d = disclose(rows)
+    # nvidia_chat never searches the web, whatever the row says.
+    assert d["origin"] == "model_only" and "no web search" in d["sentence"] and d["sources"][0]["rounds"] == 3
+    rows.append(R(provider="mock", model="mock", is_mock=True, result_source="api", search_queries=["q"],
+                  provider_citations=[{}], trial_index=0, error=None))
+    assert disclose(rows)["origin"] == "mixed"
+    obs = [R(provider="perplexity", model="sonar", is_mock=False, result_source="api", search_queries=[],
+             provider_citations=[], trial_index=0, error=None)]
+    assert disclose(obs)["warnings"]
+    assert disclose([])["origin"] == "none"

@@ -29,7 +29,7 @@ from ..models import (
     UsageRecord,
     Website,
 )
-from .stats import wilson_interval
+from .stats import cluster_bootstrap, mean_sd, sample_warnings, wilson_interval
 
 METRIC_DEFINITIONS: dict[str, dict[str, str]] = {
     "brand_mention_rate": {
@@ -42,7 +42,23 @@ METRIC_DEFINITIONS: dict[str, dict[str, str]] = {
     },
     "recommendation_rate": {
         "label": "Recommendation rate",
-        "formula": "responses where the brand is recommended (recommendation cue in a sentence naming it, or first list item) / successful responses",
+        "formula": "responses that put the brand forward as a choice, outright or for a stated need (classes recommended + conditional) / successful responses",
+    },
+    "unconditional_recommendation_rate": {
+        "label": "Outright recommendation rate",
+        "formula": "responses that put the brand forward as a choice without a condition (class recommended) / successful responses",
+    },
+    "conditional_recommendation_rate": {
+        "label": "Conditional recommendation rate",
+        "formula": "responses that recommend the brand only for a stated need or reader (class conditional) / successful responses",
+    },
+    "negative_comparison_rate": {
+        "label": "Negative mention rate",
+        "formula": "responses that advise against the brand or rank it below another (class negative_comparison) / successful responses",
+    },
+    "descriptive_mention_rate": {
+        "label": "Descriptive mention rate",
+        "formula": "responses that name or describe the brand without putting it forward (class descriptive) / successful responses",
     },
     "share_of_voice": {
         "label": "AI share of voice",
@@ -54,7 +70,11 @@ METRIC_DEFINITIONS: dict[str, dict[str, str]] = {
     },
     "citation_accuracy": {
         "label": "Citation accuracy",
-        "formula": "citations whose cited page supports the claim (supported) / citations that could be checked (supported + partial + unsupported)",
+        "formula": "cited pages that were read and back the claim (verified) / cited pages that were read (verified + unsupported); a page that only loads is not counted as support",
+    },
+    "broken_link_rate": {
+        "label": "Broken link rate",
+        "formula": "cited URLs that do not exist (DNS failure, 404/410, 'not found' page, deep link sent to home page) / cited URLs that were checked",
     },
     "brand_info_accuracy": {
         "label": "Brand information accuracy",
@@ -123,17 +143,45 @@ def compute_run_metrics(db: Session, run_id: int) -> list[MetricSnapshot]:
                                     ci_low=lo, ci_high=hi, is_mock=is_mock,
                                     details={**(details or {}), **({"data_origin": origin} if origin else {})}))
 
+    def repeats(rs: list[AIResponse], hit: set[int]) -> dict[str, Any]:
+        """Spread between measurement rounds (trial_index) and an interval
+        that resamples prompts, since answers to one prompt are correlated."""
+        rounds: dict[int, list[AIResponse]] = defaultdict(list)
+        prompts: dict[int, list[int]] = defaultdict(lambda: [0, 0])
+        for r in rs:
+            rounds[r.trial_index].append(r)
+            prompts[r.prompt_id][0] += r.id in hit
+            prompts[r.prompt_id][1] += 1
+        per_round = [{"round": k, "value": sum(r.id in hit for r in v) / len(v), "n": len(v)}
+                     for k, v in sorted(rounds.items())]
+        m, sd = mean_sd([x["value"] for x in per_round])
+        lo, hi = cluster_bootstrap([(x, n) for x, n in prompts.values()])
+        return {"rounds": per_round, "round_mean": m, "round_sd": sd, "prompt_cluster_ci": [lo, hi],
+                "prompts": len(prompts), "warnings": sample_warnings(rounds=len(rounds), prompts=len(prompts),
+                                                                      responses=len(rs))}
+
     for provider, rs in by_provider.items():
         n = len(rs)
         if own:
             mentioned = [r.id for r in rs if own.id in mention_by_resp[r.id]]
-            recommended = [r.id for r in rs if (m := mention_by_resp[r.id].get(own.id)) and m.recommended]
+            by_class: dict[str, list[int]] = defaultdict(list)
+            for r in rs:
+                if (m := mention_by_resp[r.id].get(own.id)) is not None:
+                    by_class[m.mention_class or ("recommended" if m.recommended else "descriptive")].append(r.id)
+            recommended = by_class["recommended"] + by_class["conditional"]
             cited = [r.id for r in rs if r.id in own_cite_resp]
             add("brand_mention_rate", len(mentioned), n, provider=provider, brand_id=own.id,
-                details={"response_ids": mentioned})
+                details={"response_ids": mentioned, "repeats": repeats(rs, set(mentioned))})
             add("citation_rate", len(cited), n, provider=provider, brand_id=own.id, details={"response_ids": cited})
             add("recommendation_rate", len(recommended), n, provider=provider, brand_id=own.id,
-                details={"response_ids": recommended})
+                details={"response_ids": recommended, "repeats": repeats(rs, set(recommended)),
+                         "by_class": {k: len(v) for k, v in by_class.items()}})
+            for metric, cls in (("unconditional_recommendation_rate", "recommended"),
+                                ("conditional_recommendation_rate", "conditional"),
+                                ("negative_comparison_rate", "negative_comparison"),
+                                ("descriptive_mention_rate", "descriptive")):
+                add(metric, len(by_class[cls]), n, provider=provider, brand_id=own.id,
+                    details={"response_ids": by_class[cls]})
             tracked = [own] + competitors
             total = sum(1 for r in rs for b in tracked if b.id in mention_by_resp[r.id])
             add("share_of_voice", len(mentioned), total, provider=provider, brand_id=own.id,
@@ -143,11 +191,16 @@ def compute_run_metrics(db: Session, run_id: int) -> list[MetricSnapshot]:
             add("competitor_visibility", len(ids), n, provider=provider, brand_id=c.id,
                 details={"brand": c.name, "response_ids": ids})
 
-    checked = [c for c in inline if c.support_status in ("supported", "partial", "unsupported")]
-    supported = [c for c in checked if c.support_status == "supported"]
-    add("citation_accuracy", len(supported), len(checked),
-        details={"checked": len(checked), "unverifiable": sum(1 for c in inline if c.support_status == "unverifiable"),
-                 "inline_citations": len(inline), "consulted_sources": len(cites) - len(inline)})
+    status = defaultdict(list)
+    for c in inline:
+        status[c.verification_status or "unchecked"].append(c.id)
+    read = len(status["verified"]) + len(status["unsupported"])
+    add("citation_accuracy", len(status["verified"]), read,
+        details={"by_status": {k: len(v) for k, v in status.items()}, "inline_citations": len(inline),
+                 "consulted_sources": len(cites) - len(inline)})
+    checked_urls = read + len(status["broken"]) + len(status["inaccessible"])
+    add("broken_link_rate", len(status["broken"]), checked_urls,
+        details={"by_status": {k: len(v) for k, v in status.items()}, "citation_ids": status["broken"][:200]})
 
     website_ids = [w.id for w in db.scalars(select(Website).where(Website.project_id == project.id)).all()]
     pages = db.scalars(select(Page).where(Page.website_id.in_(website_ids), Page.status_code == 200)).all() if website_ids else []

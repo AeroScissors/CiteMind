@@ -197,17 +197,18 @@ def step_report(ctx: StepContext) -> dict[str, Any]:
     f_list = [{"id": f.id, "severity": f.severity, "title": f.title, "url": f.url} for f in findings][:40]
     gap_row = ctx.db.scalar(select(Analysis).where(Analysis.run_id == ctx.run.id, Analysis.kind == "content_gaps"))
     gap_items = (gap_row.content or {}).get("items", []) if gap_row else []
-    from ..api.serializers import answers_origin
-    origin = answers_origin(ctx.run.providers, (ctx.run.usage or {}).get("answers_by_origin")) or "none"
-    data = {"metrics": headline, "answers_source": T.ANSWER_SOURCES.get(origin, origin), "findings": f_list,
-            "recommendations": rec_list, "content_gaps": gap_items}
+    from ..analysis.provenance import disclose
+    disclosure = disclose(ctx.db.scalars(select(AIResponse).where(AIResponse.run_id == ctx.run.id)).all())
+    origin = disclosure["origin"]
+    # The model is not told where the answers came from; it cannot get it wrong.
+    data = {"metrics": headline, "findings": f_list, "recommendations": rec_list, "content_gaps": gap_items}
     allowed = json.dumps(data)
     done: dict[str, str] = {}
     try:
         out, cached = r.structured("audit_report", T.ReportOut, task=T.REPORT_TASK, user="Data: " + allowed,
                                    mock=lambda: T.mock_report(headline, rec_list))
         content, checks = T.ground_report(out, {x["id"] for x in rec_list}, {f.id for f in findings}, allowed,
-                                          answers_simulated=origin in {"simulated", "mixed"})
+                                          answers_simulated=origin in {"simulated", "mixed"}, disclosure=disclosure)
         _save(ctx, r, "audit_report", content, checks, cached=cached)
         done["audit_report"] = "ok"
     except LLMError as exc:

@@ -253,6 +253,11 @@ class BrandMention(TimestampMixin, Base):
     list_rank: Mapped[int | None] = mapped_column(Integer)
     recommended: Mapped[bool] = mapped_column(Boolean, default=False)
     contexts: Mapped[list[str]] = mapped_column(JSON, default=list)
+    # recommended | conditional | negative_comparison | descriptive
+    mention_class: Mapped[str] = mapped_column(String(32), default="descriptive", server_default="descriptive")
+    # How the name was resolved (forms, confidence, rejected look-alikes) and
+    # the sentences behind the class.
+    match: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, server_default="{}")
 
 
 class Citation(TimestampMixin, Base):
@@ -276,6 +281,10 @@ class Citation(TimestampMixin, Base):
     support_status: Mapped[str] = mapped_column(String(32), default="unchecked")
     support_score: Mapped[float | None] = mapped_column(Float)
     support_detail: Mapped[str | None] = mapped_column(Text)
+    # verified | unsupported | broken | inaccessible | unchecked (see analysis/verification.py)
+    verification_status: Mapped[str] = mapped_column(String(32), default="unchecked", server_default="unchecked")
+    http_status: Mapped[int | None] = mapped_column(Integer)
+    verification: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, server_default="{}")
 
 
 class AuditFinding(TimestampMixin, Base):
