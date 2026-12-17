@@ -33,6 +33,15 @@ def detect_injection(text: str) -> list[str]:
     return sorted(name for name, pattern in _PATTERNS.items() if pattern.search(text))
 
 
+def new_injection(text: str, source: str) -> list[str]:
+    """Like ``detect_injection``, but ignores a match that is copied from
+    ``source`` (for example a page URL on 127.0.0.1 that the model repeats
+    from the data it was given)."""
+    src = (source or "").casefold()
+    return sorted(name for name, pattern in _PATTERNS.items()
+                  if any(m.group(0).casefold() not in src for m in pattern.finditer(text or "")))
+
+
 def wrap_untrusted(text: str, source: str, max_chars: int = 8000) -> str:
     """Delimit untrusted content before it is shown to a model.
 

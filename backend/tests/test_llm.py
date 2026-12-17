@@ -549,3 +549,15 @@ def test_plan_asks_once_more_for_json_before_the_inline_fallback(db, demo_site, 
     assert plan.focus_strategies == [FIRST] and [t["tool"] for t in trace] == ["get_metrics"]
     last = json.loads(route.calls.last.request.content)
     assert route.call_count == 3 and "tools" not in last and last["response_format"] == {"type": "json_object"}
+
+
+def test_report_grounding_allows_rounding_and_repeated_source_urls():
+    data = json.dumps({"metrics": {"mention_rate": 0.3888888888888889}, "findings": [
+        {"id": 1, "url": "http://127.0.0.1:8765/services"}]})
+    ok = T.ReportOut(summary="Mention rate is 0.389 (39%). See http://127.0.0.1:8765/services.", priorities=[])
+    _, checks = T.ground_report(ok, set(), {1}, data)
+    assert all(c["passed"] for c in checks), checks
+    bad = T.ReportOut(summary="Mention rate is 0.52. Also check http://localhost:9000/admin.", priorities=[])
+    _, checks = T.ground_report(bad, set(), {1}, data)
+    failed = {c["check"]: c["detail"] for c in checks if not c["passed"]}
+    assert failed["no_new_numbers"] == "0.52, 9000" and "metadata_endpoint" in failed["no_instruction_like_text"]

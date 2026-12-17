@@ -15,7 +15,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field
 
 from ..optimisation.recommender import STRATEGIES
-from ..security.injection import detect_injection, wrap_untrusted
+from ..security.injection import detect_injection, new_injection, wrap_untrusted
 
 SCHEMA_VERSION = "1"
 Intent = Literal["commercial", "informational", "comparison", "local", "brand"]
@@ -260,7 +260,8 @@ def ground_report(out: ReportOut, rec_ids: set[int], finding_ids: set[int], allo
         pr.append(d)
     text = out.summary + " " + " ".join(p["title"] + " " + p["why"] for p in pr) + " " + " ".join(out.caveats)
     checks = _number_checks(text, allowed_numbers)
-    checks.append({"check": "no_instruction_like_text", "passed": not detect_injection(text), "detail": ""})
+    hits = new_injection(text, allowed_numbers)
+    checks.append({"check": "no_instruction_like_text", "passed": not hits, "detail": ", ".join(hits)})
     return {"summary": out.summary, "priorities": pr, "caveats": out.caveats}, checks
 
 
@@ -284,8 +285,9 @@ def mock_plan(recs: list[dict[str, Any]]) -> PlanOut:
 
 
 def _allowed_numbers(source: str) -> set[str]:
-    """Every number in the source data, plus fractions written as percentages
-    (0.25 -> 25, 25.0) so a model may say "25%" for a rate of 0.25."""
+    """Every number in the source data, rounded to 0-3 decimals, plus
+    fractions written as percentages (0.25 -> 25, 25.0) so a model may say
+    "25%" for a rate of 0.25 or 0.389 for 0.3888..."""
     out: set[str] = set()
     for n in _NUM.findall(source):
         n = n.replace(",", ".")
@@ -295,8 +297,10 @@ def _allowed_numbers(source: str) -> set[str]:
         except ValueError:
             continue
         out.add(f"{v:g}")
+        for d in (0, 1, 2, 3):  # the model may round a long decimal
+            out.update({f"{round(v, d):g}", f"{v:.{d}f}"})
         if 0 <= v <= 1:
-            out.update({f"{v * 100:g}", f"{round(v * 100)}", f"{v * 100:.1f}"})
+            out.update({f"{v * 100:g}", f"{round(v * 100)}", f"{v * 100:.1f}", f"{round(v * 100, 1):g}"})
     return out
 
 
