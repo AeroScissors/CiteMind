@@ -33,10 +33,11 @@ class _Handler(SimpleHTTPRequestHandler):
         return super().do_GET()
 
 
-def serve(host: str = "127.0.0.1", port: int = 8765, *, background: bool = False) -> ThreadingHTTPServer:
+def serve(host: str = "127.0.0.1", port: int = 8765, *, background: bool = False,
+          public_url: str | None = None) -> ThreadingHTTPServer:
     handler = functools.partial(_Handler, directory=str(DEMO_DIR))
     server = ThreadingHTTPServer((host, port), handler)
-    _Handler.root_url = f"http://{host}:{server.server_address[1]}"
+    _Handler.root_url = (public_url or f"http://{host}:{server.server_address[1]}").rstrip("/")
     if background:
         threading.Thread(target=server.serve_forever, daemon=True).start()
     return server
@@ -46,7 +47,8 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--port", type=int, default=8765)
+    ap.add_argument("--public-url", default=None, help="URL other services use to reach this server")
     a = ap.parse_args()
-    srv = serve(a.host, a.port)
-    print(f"Demo site (fictional business) at http://{a.host}:{srv.server_address[1]}/")
+    srv = serve(a.host, a.port, public_url=a.public_url)
+    print(f"Demo site (fictional business) at {_Handler.root_url}/")
     srv.serve_forever()

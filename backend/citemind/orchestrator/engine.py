@@ -169,6 +169,7 @@ def resume_run(db: Session, run: AgentRun) -> AgentRun:
     run.cancel_requested = False
     run.error = None
     run.finished_at = None
+    run.started_at = None  # the time budget restarts on resume
     for s in run.steps:
         if s.status in ("failed", "running"):
             s.status = "pending"
