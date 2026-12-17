@@ -106,7 +106,7 @@ jobs:
           npm run build
           cp -r .next/static .next/standalone/.next/static
           nohup node .next/standalone/server.js > web.log 2>&1 &
-          npx --yes wait-on -t 60000 http://localhost:3000 http://localhost:8000/api/health
+          npx --yes wait-on -t 60000 http-get://localhost:3000 http-get://localhost:8000/api/health
       - name: Demo workflow through the dashboard proxy
         working-directory: frontend
         run: node scripts/smoke.mjs http://localhost:3000
