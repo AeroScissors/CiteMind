@@ -112,7 +112,8 @@ fail validation; there is no silent fallback to mock.
 | `tasks.py` | Schemas, prompts, grounding checks and labelled mock outputs for each task |
 | `service.py` | Client selection, per-run budget, cache, usage records, tool-calling planner |
 | `models.py` | Known model ids and the limits checked for each |
-| `smoke.py` | Live check used by the manual GitHub Actions workflow |
+| `smoke.py` | Live connection check (key, model, inference, streaming, JSON) |
+| `live.py` | Live test of the full pipeline: two audits of the demo site with the real model, independently re-checked |
 
 **Checked against NVIDIA's documentation on 17 Dec 2026** (build.nvidia.com
 model page, docs.api.nvidia.com API reference, NIM 2.0 get-started guide
@@ -139,14 +140,26 @@ for Nemotron 3.5 Lightning, NIM structured-generation guide):
   the hosted reference, so the smoke test treats it as optional. Rate limits
   are not documented, so the client limits itself
   (`CITEMIND_LLM_REQUESTS_PER_MINUTE`, `CITEMIND_LLM_MAX_CONCURRENCY`).
+* Streaming asks for usage with `stream_options: {"include_usage": true}`
+  (dropped if a server rejects it), records time to first token and the
+  number of pieces, and retries only before the first token arrives.
+
+**Seen in live runs (17 Dec 2026, GitHub Actions).** The key, model listing,
+inference, streaming and JSON mode all work as documented. A rejected key is
+a 401 in about 0.1 s; an unknown model is a 404. Short answers stream in one
+piece, longer ones in many (first token after about 2 s). A full audit of
+the demo site uses about 10 requests and 14,000 tokens, and all six task
+outputs were schema-valid on the first try.
 
 **Tasks.** `analyse` runs entity extraction, query suggestion, content-gap
 detection and citation-source reading. `report` writes the audit report and
 then plans with tool calls to four read-only functions (`get_metrics`,
 `get_findings`, `get_recommendations`, `get_content_gaps`). Unknown tools are
 refused, undeclared or out-of-enum arguments are dropped, results are
-truncated, and the loop stops after four rounds; if the model never answers
-with tools it is given all tool outputs at once. The plan can only raise the
+truncated, and the loop stops after four rounds. If the last reply is not
+valid JSON, or the rounds run out, one more request in the same conversation
+asks for the JSON in JSON mode without tools; only if that fails is the model
+given all tool outputs at once. The plan can only raise the
 priority of existing recommendations by 10%; it cannot approve, change or
 create anything.
 
@@ -154,9 +167,10 @@ create anything.
 stored evidence and anything unsupported is removed or flagged
 (`needs_review`): facts need a quote found on that page; gaps must cite real
 benchmark prompt ids and crawled URLs; citation notes must name observed
-domains; numbers must appear in the input data (fractions may be written as
-percentages); ranking, "top N" and AI Overview claims are flagged because
-CiteMind never observes them; instruction-like text is dropped.
+domains; numbers must appear in the input data (rounding to three decimals and
+fractions written as percentages are allowed); ranking, "top N" and AI Overview claims are flagged because
+CiteMind never observes them; instruction-like text is dropped, unless it is
+copied from the input data (such as a crawled page's own URL).
 
 **Data origins.** Answers from the mock provider are `simulated`; answers
 from real provider APIs are `observed`; anything the analysis model writes is

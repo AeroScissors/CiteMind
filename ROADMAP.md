@@ -62,9 +62,10 @@ for the detail behind each line.
   grounding against stored evidence
 * Retries, backoff, rate and concurrency limits, per-run request and token
   budgets, caching of identical requests, token and latency records
-* Manual GitHub Actions smoke test for the key and model. **Not run yet.**
-* Next: run the smoke test, then measure how often each task needs a repair
-  or is flagged for review on real sites; check limits for Nemotron 3.5 Super
+* Manual GitHub Actions tests: connection checks (5/5) and a full live
+  pipeline test on the demo site (19/19), both passing on `develop`
+* Next: measure how often each task needs a repair or is flagged for review
+  on real, authorised sites; check limits for Nemotron 3.5 Super
   VL and Nemotron 3 Ultra before switching; poll pending (202) results;
   optionally use the model for brand-mention and claim-support checks, with
   the current deterministic checks kept as the reference

@@ -14,9 +14,10 @@ experiments, and the results feed a memory that ranks future strategies.
 > Perplexity adapters are written against their official documentation and
 > pass contract tests with recorded-shape fixtures, but have **not** been
 > called with real keys yet. The **NVIDIA NIM** analysis model
-> (Nemotron 3.5 Lightning) is tested against a mocked endpoint; the live
-> check is the manual *NVIDIA smoke test* workflow, which has not been run
-> yet. See [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md).
+> (Nemotron 3.5 Lightning) is tested live in GitHub Actions: the connection
+> checks and a full audit of the fictional demo site pass. In those live runs
+> the AI answers being analysed still come from the mock provider and are
+> labelled simulated. See [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md).
 
 ## What it does
 
@@ -130,9 +131,17 @@ Check a key and model with real requests (about four short completions):
 cd backend && python -m citemind.llm.smoke     # or: citemind nvidia-smoke
 ```
 
-On GitHub, run **Actions > NVIDIA smoke test > Run workflow**. It uses the
-`NVIDIA_API_KEY` repository secret and prints only pass/fail, latency and
-token counts.
+Test the whole pipeline with the real model (two audits of the demo site,
+about 20 more requests; needs the database and `CITEMIND_PROVIDERS=mock`):
+
+```bash
+cd backend && python -m citemind.llm.live      # or: citemind nvidia-live
+```
+
+On GitHub, run **Actions > NVIDIA smoke test > Run workflow**, choose
+`develop`, and pick `smoke` or `full`. It uses the `NVIDIA_API_KEY`
+repository secret and prints only pass/fail, latency and counts, never the
+key or the model's text.
 
 ## Repository layout
 
