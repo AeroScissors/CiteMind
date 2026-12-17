@@ -32,14 +32,17 @@ OFFER_TYPES = {"Service", "Product", "Offer", "Course", "ProductModel", "Softwar
                "TouristTrip", "Event"}
 SECTION = re.compile(r"/(?:services?|products?|solutions|shop|store|collections?|courses?|programmes?|programs?|"
                      r"qualifications|subjects|study|menu|offers?|plans?|pricing|features|accounts?|cards?|"
-                     r"loans?|mortgages?|insurance|treatments?|what-we-do|our-work|tools?|downloads?)(?:/|$)", re.I)
+                     r"loans?|mortgages?|insurance|treatments?|what-we-do|our-work|tools?|downloads?)(?:\.\w{2,5})?(?:/|$)", re.I)
+SECTION_H1 = re.compile(r"^(?:our|what we|all|browse|explore)?\s*(?:services?|products?|solutions|offer|offers|do|"
+                        r"courses?|programmes?|menu|treatments?|plans?|pricing|accounts?|range|collections?)\b", re.I)
 OFFER_VERB = re.compile(
     r"\b(?:we|they|it|you can)\s+(?:also\s+)?(?:offer|provide|sell|make|design|build|deliver|run|publish|produce|"
-    r"supply|create|teach|serve|specialise in|specialize in|help (?:you|people|businesses|customers) (?:to )?)\s+"
+    r"supply|create|teach|serve|repair|fix|service|install|fit|clean|host|cater|train|ship|stock|bake|brew|roast|"
+    r"specialise in|specialize in|help (?:you|people|businesses|customers) (?:to )?)\s+"
     r"(?P<obj>[^.;:!?]{3,140})", re.I)
 IS_A = re.compile(r"^(?P<subj>[A-Z][\w&'’.-]*(?:\s+[A-Z][\w&'’.-]*){0,5})\s+(?:is|are)\s+(?:a|an|the)\s+"
                   r"(?P<obj>[^.;!?]{3,160})")
-NAME_VERB = r"\s+(?:offers|provides|sells|makes|designs|builds|delivers|publishes|produces|supplies|teaches|serves|lets you|helps you)\s+(?P<obj>[^.;:!?]{3,140})"
+NAME_VERB = r"\s+(?:offers|provides|repairs|services|installs|stocks|sells|makes|designs|builds|delivers|publishes|produces|supplies|teaches|serves|lets you|helps you)\s+(?P<obj>[^.;:!?]{3,140})"
 NOISE = re.compile(
     r"^\s*(?:\d{1,2}\s+\w+\s+\d{4}|\w+\s+\d{1,2},?\s+\d{4})|\b(?:19|20)\d{2}\b|\b(?:january|february|march|april|may|june|"
     r"july|august|september|october|november|december)\b|\?$|^(?:read|learn|find out|discover|see|view|shop|sign|log|"
@@ -47,7 +50,15 @@ NOISE = re.compile(
     r"terms|newsletter|copyright|all rights|skip to|menu|navigation|breadcrumb|you are here|latest news|"
     r"press release|announces?|announced|wins?|won|appointed|celebrates?|launches|launched|said|says)\b", re.I)
 LEAD = re.compile(r"^(?:a|an|the|our|your|their|its|all|any|some|high[- ]quality|great|best|free)\s+", re.I)
-TRAIL = re.compile(r"\s+(?:for|to|with|that|which|who|in|across|around|from|since|so|because|by)\b.*$", re.I)
+TRAIL = re.compile(r"\s+(?:for|to|with|that|which|who|where|in|on|at|as|across|around|from|since|so|because|by|"
+                   r"while|when|until|created|used|based|founded|made|designed|built|located|offering|providing|"
+                   r"including|such)\b.*$", re.I)
+# Words that describe a business rather than name what it offers.
+ADJECTIVES = {"fictional", "leading", "independent", "award-winning", "family-owned", "family-run", "small", "local",
+              "global", "international", "national", "british", "american", "european", "online", "digital", "new",
+              "trusted", "premier", "modern", "friendly", "popular", "unique", "innovative", "official", "demo",
+              "non-profit", "nonprofit", "not-for-profit", "private", "public", "world's", "uk's", "largest", "biggest",
+              "oldest", "first", "only", "top", "well-known", "renowned", "boutique", "specialist"}
 SPLIT = re.compile(r",\s*|\s+(?:and|&|or)\s+(?=[a-z])")
 _WS = re.compile(r"\s+")
 
@@ -56,7 +67,7 @@ _WS = re.compile(r"\s+")
 class Evidence:
     url: str
     quote: str
-    source: str  # structured_data | offering_sentence | section_page | heading
+    source: str  # structured_data | offering_sentence | section_page | section_heading | heading
 
     def to_dict(self) -> dict[str, str]:
         return asdict(self)
@@ -70,7 +81,8 @@ class Offering:
 
     @property
     def score(self) -> float:
-        w = {"structured_data": 3.0, "offering_sentence": 2.0, "section_page": 2.0, "heading": 0.5}
+        w = {"structured_data": 3.0, "offering_sentence": 2.0, "section_page": 2.0, "section_heading": 2.0,
+         "heading": 0.5}
         kinds = {e.source for e in self.evidence}
         pages = {e.url for e in self.evidence}
         return sum(w[k] for k in kinds) + 0.5 * (len(pages) - 1)
@@ -96,6 +108,9 @@ def _clean_phrase(s: str, brand_words: set[str]) -> str | None:
     s = TRAIL.sub("", s)
     s = LEAD.sub("", s).strip(" -–—,.:;")
     words = s.split()
+    while len(words) > 1 and words[0].lower().strip(",") in ADJECTIVES:
+        words = words[1:]
+    s = " ".join(words)
     if not (1 <= len(words) <= 6) or len(s) < 3 or len(s) > 60:
         return None
     if NOISE.search(s):
@@ -105,16 +120,29 @@ def _clean_phrase(s: str, brand_words: set[str]) -> str | None:
         return None
     if {w.lower() for w in words} <= brand_words:
         return None
+    if len(words) == 1 and words[0].lower() in ADJECTIVES:
+        return None
     return s[0].upper() + s[1:] if s[:1].islower() else s
 
 
+_EXAMPLES = re.compile(r",?\s+(?:including|such as|like|e\.g\.|for example|whether)\b.*$", re.I)
+_VERB_LEAD = re.compile(r"^(?:replace|replaces|adjust|check|repair|fix|fit|clean|make|get|keep|help|give|offer|"
+                        r"provide|let|allow|bring|take|use|send|pay|save|find|choose|build|run|do|be|have)\b", re.I)
+
+
 def _phrases(obj: str, brand_words: set[str]) -> list[str]:
+    obj = _EXAMPLES.sub("", obj)
     obj = TRAIL.sub("", obj) if len(obj.split()) > 8 else obj
     out = []
     for part in SPLIT.split(obj):
+        if _VERB_LEAD.match(part.strip()):
+            continue
         c = _clean_phrase(part, brand_words)
         if c:
             out.append(c)
+    # "brakes, gears and tyres" lists parts of a thing, not offerings.
+    if sum(len(c.split()) == 1 for c in out) >= 3:
+        out = [c for c in out if len(c.split()) > 1]
     return out[:6]
 
 
@@ -176,7 +204,9 @@ def extract_offerings(pages: list[dict[str, Any]], brand: str, *, limit: int = 1
                     objs += [m.group("obj") for m in re.finditer(re.escape(brand) + NAME_VERB, s)]
                     m = IS_A.match(s)
                     if m and brand_re.search(m.group("subj")):
-                        objs.append(m.group("obj"))
+                        np = noun_phrase(m.group("obj"), brand_words)
+                        if np:
+                            add(np, Evidence(url, s.strip()[:300], "offering_sentence"))
                 for obj in objs:
                     for c in _phrases(obj, brand_words):
                         add(c, Evidence(url, s.strip()[:300], "offering_sentence"))
@@ -186,6 +216,18 @@ def extract_offerings(pages: list[dict[str, Any]], brand: str, *, limit: int = 1
             c = _clean_phrase(title, brand_words)
             if c:
                 add(c, Evidence(url, p["title"].strip()[:200], "section_page"))
+    # Headings on a page that lists what the business offers (its path or
+    # main heading says services, products, courses, menu ...) are evidence.
+    for p in ordered[:30]:
+        hs = p.get("headings") or []
+        h1 = next((h.get("text") or "" for h in hs if h.get("level") == 1), "")
+        if not (SECTION.search(urlsplit(p.get("url") or "").path) or SECTION_H1.match(h1.strip())):
+            continue
+        for h in hs:
+            if h.get("level") in (2, 3):
+                c = _clean_phrase(h.get("text") or "", brand_words)
+                if c:
+                    add(c, Evidence(p.get("url") or "", (h.get("text") or "").strip()[:200], "section_heading"))
     # Headings only corroborate: kept when the heading's words also appear in
     # stronger evidence or in a page address.
     slugs = " ".join(urlsplit(p.get("url") or "").path.replace("-", " ").replace("/", " ") for p in pages).lower()
@@ -211,6 +253,18 @@ def extract_offerings(pages: list[dict[str, Any]], brand: str, *, limit: int = 1
             continue
         kept.append(o)
     return kept[:limit]
+
+
+def noun_phrase(obj: str, brand_words: set[str]) -> str | None:
+    """The thing a business says it is, from the object of "<Name> is a ...":
+    adjectives listed before it with commas are dropped ("a fictional,
+    family-owned bike repair workshop created as ..." -> "Bike repair
+    workshop")."""
+    head = TRAIL.sub("", obj.strip())
+    parts = [x.strip() for x in head.split(",") if x.strip()]
+    if not parts:
+        return None
+    return _clean_phrase(parts[-1], brand_words)
 
 
 def grounded(quote: str, pages: list[dict[str, Any]]) -> bool:

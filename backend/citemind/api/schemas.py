@@ -93,6 +93,17 @@ class PromptUpdate(BaseModel):
     intent: Literal["commercial", "informational", "comparison", "local", "brand"] | None = None
 
 
+class OfferingsUpdate(BaseModel):
+    """The services or products the user confirms during onboarding.
+    ``confirmed`` replaces the confirmed list (custom names allowed);
+    ``rejected`` lists proposals that are not offerings."""
+    confirmed: list[str] = Field(default_factory=list, max_length=30)
+    rejected: list[str] = Field(default_factory=list, max_length=60)
+    # Retire the generated benchmark questions so the next audit writes new
+    # ones from this list. Comparisons with earlier runs then start afresh.
+    refresh_questions: bool = False
+
+
 class BrandUpdate(BaseModel):
     confirmed: bool | None = None
     name: str | None = Field(default=None, max_length=200)

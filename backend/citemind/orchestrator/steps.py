@@ -18,6 +18,7 @@ from urllib.parse import urlsplit
 from sqlalchemy import delete, select
 
 from ..agents.discovery import discover
+from ..agents.offerings import offerings_for_prompts
 from ..agents.prompt_research import generate_prompts
 from ..analysis.citations import citation_domain, classify, normalize_url
 from ..analysis.competitors import candidates_from_responses
@@ -176,6 +177,9 @@ def step_audit(ctx: StepContext) -> dict[str, Any]:
 
 
 # --------------------------------------------------------------------------- discovery
+KEEP_ENTITY_KEYS = ("confirmed_offerings", "rejected_offerings", "context", "exclude")
+
+
 def step_discovery(ctx: StepContext) -> dict[str, Any]:
     pages = [_page_dict(p) for p in _pages(ctx) if p.status_code == 200]
     s = ctx.project.settings or {}
@@ -193,7 +197,20 @@ def step_discovery(ctx: StepContext) -> dict[str, Any]:
     own.aliases = list(dict.fromkeys(extra + profile.aliases))
     own.domain = profile.domain
     own.description = profile.description
-    own.entities = profile.to_dict()
+    # Keep what the user decided in onboarding across re-runs: confirmed and
+    # rejected offerings, extra context and names to exclude.
+    old = own.entities or {}
+    ent = profile.to_dict()
+    for k in KEEP_ENTITY_KEYS:
+        if k in old:
+            ent[k] = old[k]
+    rejected = {str(x).lower() for x in ent.get("rejected_offerings") or []}
+    for o in ent.get("offerings") or []:
+        if o["name"].lower() in rejected:
+            o["status"] = "rejected"
+        elif o["name"].lower() in {str(x).lower() for x in ent.get("confirmed_offerings") or []}:
+            o["status"] = "confirmed"
+    own.entities = ent
     for comp in s.get("competitors") or []:
         name = (comp.get("name") if isinstance(comp, dict) else str(comp)).strip()
         if not name:
@@ -207,7 +224,7 @@ def step_discovery(ctx: StepContext) -> dict[str, Any]:
     ctx.db.commit()
     ctx.emit("finding", f"Identified the business as {profile.name}",
              {"category": profile.category, "services": profile.services[:5], "locations": profile.locations,
-              "sources": profile.sources})
+              "offerings_found": len(profile.offerings), "sources": profile.sources})
     return {"brand_id": own.id, "profile": profile.to_dict()}
 
 
@@ -224,9 +241,11 @@ def step_prompts(ctx: StepContext) -> dict[str, Any]:
     prof = ctx.outputs.get("discovery", {}).get("profile") or {}
     comps = [b.name for b in ctx.db.scalars(select(Brand).where(Brand.project_id == ctx.project.id,
                                                                 Brand.is_own.is_(False), Brand.confirmed.is_(True))).all()]
-    gen = generate_prompts(brand=prof.get("name", ""), category=prof.get("category", ""), services=prof.get("services", []),
-                           locations=prof.get("locations", []), competitors=comps,
-                           limit=int(ctx.budget.get("max_prompts", 12)))
+    own = ctx.db.scalar(select(Brand).where(Brand.project_id == ctx.project.id, Brand.is_own.is_(True)))
+    offerings, basis = offerings_for_prompts((own.entities if own else None) or prof)
+    gen = generate_prompts(brand=(own.name if own else "") or prof.get("name", ""), category=prof.get("category", ""),
+                           services=offerings, locations=prof.get("locations", []), competitors=comps,
+                           limit=int(ctx.budget.get("max_prompts", 12)), basis=basis)
     rows = []
     for g in gen:
         # Service names come from crawled headings (untrusted). A prompt that
@@ -236,12 +255,20 @@ def step_prompts(ctx: StepContext) -> dict[str, Any]:
             ctx.emit("finding", "Dropped a generated prompt containing instruction-like site text", {"flags": flags},
                      level="warning")
             continue
-        row = BenchmarkPrompt(project_id=ctx.project.id, text=g.text, intent=g.intent, topic=g.topic, source="generated")
-        ctx.db.add(row)
+        row = ctx.db.scalar(select(BenchmarkPrompt).where(BenchmarkPrompt.project_id == ctx.project.id,
+                                                          BenchmarkPrompt.text == g.text))
+        if row is None:
+            row = BenchmarkPrompt(project_id=ctx.project.id, text=g.text, intent=g.intent, topic=g.topic,
+                                  source="generated")
+            ctx.db.add(row)
+        else:  # retired earlier (for example after the offerings were confirmed): bring it back
+            row.is_active, row.intent, row.topic = True, g.intent, g.topic
         rows.append(row)
     ctx.db.commit()
-    ctx.emit("finding", f"Generated {len(rows)} benchmark prompt(s)", dict(Counter(r.intent for r in rows)))
-    return {"prompt_ids": [r.id for r in rows], "generated": len(rows)}
+    ctx.emit("finding", f"Generated {len(rows)} benchmark prompt(s)",
+             {**dict(Counter(r.intent for r in rows)), "topics_from": basis, "topics": offerings[:6]})
+    return {"prompt_ids": [r.id for r in rows], "generated": len(rows), "topics_from": basis,
+            "topics": offerings[:6], "branded": sum(g.branded for g in gen)}
 
 
 # --------------------------------------------------------------------------- AI search

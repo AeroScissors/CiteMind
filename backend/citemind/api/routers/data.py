@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from ...agents.offerings import offerings_for_prompts
 from ...analysis.metrics import METRIC_DEFINITIONS
 from ...db import get_db
 from ...models import (
@@ -30,7 +31,7 @@ from ...models import (
 from ...security.injection import detect_injection
 from .. import serializers as S
 from ..deps import project_or_404
-from ..schemas import BrandUpdate, PromptCreate, PromptUpdate
+from ..schemas import BrandUpdate, OfferingsUpdate, PromptCreate, PromptUpdate
 
 router = APIRouter(tags=["evidence"])
 
@@ -344,6 +345,71 @@ def delete_brand(brand_id: int, db: Session = Depends(get_db)):
         raise HTTPException(status_code=409, detail="the project's own brand cannot be removed")
     db.delete(b)
     db.commit()
+
+
+# ------------------------------------------------------------------ offerings
+OFFERINGS_NOTE = ("Proposed from the site's own pages: each one shows the text it was found in. "
+                  "Confirm the ones you actually offer; benchmark questions are written from the confirmed list.")
+
+
+def _own(db: Session, p: Project) -> Brand | None:
+    return db.scalar(select(Brand).where(Brand.project_id == p.id, Brand.is_own.is_(True)))
+
+
+def _offerings_view(b: Brand | None) -> dict:
+    ent = (b.entities if b else None) or {}
+    topics, basis = offerings_for_prompts(ent)
+    return {"brand_id": b.id if b else None, "proposed": ent.get("offerings") or [],
+            "confirmed": ent.get("confirmed_offerings") or [], "rejected": ent.get("rejected_offerings") or [],
+            "questions_use": {"topics": topics, "basis": basis}, "note": OFFERINGS_NOTE}
+
+
+@router.get("/projects/{project_id}/offerings")
+def offerings(p: Project = Depends(project_or_404), db: Session = Depends(get_db)):
+    return _offerings_view(_own(db, p))
+
+
+@router.put("/projects/{project_id}/offerings")
+def confirm_offerings(body: OfferingsUpdate, p: Project = Depends(project_or_404), db: Session = Depends(get_db)):
+    b = _own(db, p)
+    if b is None:
+        raise HTTPException(status_code=409, detail="run an audit first so the site's offerings can be found")
+    def clean(xs: list[str]) -> list[str]:
+        out: list[str] = []
+        for x in xs:
+            x = " ".join(str(x).split())
+            if not x:
+                continue
+            if len(x) > 80:
+                raise HTTPException(status_code=422, detail=f"offering name too long: {x[:40]}...")
+            if detect_injection(x):
+                raise HTTPException(status_code=422, detail="an offering name contains instruction-like text")
+            if x.lower() not in {o.lower() for o in out}:
+                out.append(x)
+        return out
+    confirmed, rejected = clean(body.confirmed), clean(body.rejected)
+    if {c.lower() for c in confirmed} & {r.lower() for r in rejected}:
+        raise HTTPException(status_code=422, detail="an offering cannot be both confirmed and rejected")
+    ent = dict(b.entities or {})
+    ent["confirmed_offerings"], ent["rejected_offerings"] = confirmed, rejected
+    props = []
+    for o in ent.get("offerings") or []:
+        o = dict(o)
+        n = o.get("name", "").lower()
+        o["status"] = "confirmed" if n in {c.lower() for c in confirmed} else (
+            "rejected" if n in {r.lower() for r in rejected} else "proposed")
+        props.append(o)
+    ent["offerings"] = props
+    b.entities = ent
+    retired = 0
+    if body.refresh_questions:
+        for q in db.scalars(select(BenchmarkPrompt).where(BenchmarkPrompt.project_id == p.id,
+                                                         BenchmarkPrompt.source == "generated",
+                                                         BenchmarkPrompt.is_active.is_(True))).all():
+            q.is_active = False
+            retired += 1
+    db.commit()
+    return {**_offerings_view(b), "questions_retired": retired}
 
 
 # ------------------------------------------------------------ model analysis

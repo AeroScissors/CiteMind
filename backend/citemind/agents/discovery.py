@@ -11,6 +11,7 @@ from dataclasses import asdict, dataclass, field
 from typing import Any
 from urllib.parse import urlsplit
 
+from .offerings import IS_A, _clean_phrase, extract_offerings
 from .text import sentences, top_terms
 
 GENERIC_HEADINGS = {
@@ -34,6 +35,8 @@ class BrandProfile:
     description: str = ""
     category: str = ""
     services: list[str] = field(default_factory=list)
+    # Evidence-grounded offerings (agents/offerings.py), each with its quotes.
+    offerings: list[dict[str, Any]] = field(default_factory=list)
     locations: list[str] = field(default_factory=list)
     usps: list[str] = field(default_factory=list)
     audience: list[str] = field(default_factory=list)
@@ -122,18 +125,12 @@ def discover(pages: list[dict[str, Any]], root_url: str, *, description: str = "
         desc = (org.get("description") if isinstance(org.get("description"), str) else None) or home.get("meta_description") or ""
         sources["description"] = "site" if desc else "none"
 
-    services: list[str] = []
-    for node in _iter_sd([n for p in pages for n in (p.get("structured_data") or [])]):
-        t = node.get("@type")
-        if t in ("Service", "Product", "Offer") and isinstance(node.get("name"), str):
-            services.append(node["name"].strip())
-    for p in sorted(pages, key=lambda x: x.get("depth", 0))[:8]:
-        for h in p.get("headings") or []:
-            txt = h["text"].strip()
-            if h["level"] in (2, 3) and 2 <= len(txt) <= 60 and txt.lower() not in GENERIC_HEADINGS and not txt.endswith("?") and len(txt.split()) <= 6:
-                services.append(txt)
-    seen: set[str] = set()
-    services = [s for s in services if not (s.lower() in seen or seen.add(s.lower()))][:12]
+    # Phase 3: offerings come from evidence on the site's own pages (structured
+    # data, "we offer ..." sentences, offering-section pages), never from a
+    # heading alone. ``services`` keeps the well-evidenced names.
+    found = extract_offerings(pages, name)
+    offerings = [o.to_dict() for o in found]
+    services = [o.name for o in found if o.confidence in ("high", "medium")][:12]
 
     locations: list[str] = []
     for node in orgs:
@@ -169,12 +166,29 @@ def discover(pages: list[dict[str, Any]], root_url: str, *, description: str = "
     category = (category_hint or "").strip()
     if category:
         sources["category"] = "user"
-    elif services:
-        category, sources["category"] = services[0], "first service heading"
+    else:
+        category = _category_from_text([desc] + [" ".join((p.get("paragraphs") or [])[:3]) for p in pages[:3]], name)
+        if category:
+            sources["category"] = "site sentence"
+        elif services:
+            category, sources["category"] = services[0], "first offering"
 
     keywords = top_terms([desc] + [p.get("title") or "" for p in pages] + [h["text"] for p in pages for h in p.get("headings") or []], 15)
 
     return BrandProfile(
-        name=name, aliases=aliases, domain=domain, description=desc, category=category, services=services,
+        name=name, aliases=aliases, domain=domain, description=desc, category=category, services=services, offerings=offerings,
         locations=locations, usps=usps, keywords=keywords, contact=contact, sources=sources,
     )
+
+
+def _category_from_text(texts: list[str], name: str) -> str:
+    """The noun phrase in "<Name> is a ..." on the site, if there is one."""
+    words = {w.lower() for w in name.split()}
+    for t in texts:
+        for sent in sentences(t or ""):
+            m = IS_A.match(sent)
+            if m and words & {w.lower() for w in m.group("subj").split()}:
+                c = _clean_phrase(m.group("obj"), words)
+                if c and len(c.split()) <= 5:
+                    return c
+    return ""
