@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "citemind"
 version = "0.1.0"
 description = "AI search visibility monitoring and evidence-backed optimisation"
-readme = "../README.md"
+readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
   "fastapi>=0.115",

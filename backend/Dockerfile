@@ -3,8 +3,7 @@ FROM python:3.13-slim AS base
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1
 WORKDIR /app
 RUN groupadd --system citemind && useradd --system --gid citemind --home /app citemind
-COPY README.md /README.md
-COPY backend/pyproject.toml /app/pyproject.toml
+COPY backend/pyproject.toml backend/README.md /app/
 COPY backend/citemind /app/citemind
 COPY backend/migrations /app/migrations
 COPY backend/alembic.ini /app/alembic.ini
