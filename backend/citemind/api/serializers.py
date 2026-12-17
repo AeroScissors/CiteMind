@@ -10,18 +10,26 @@ from ..models import (
     AgentRun,
     AgentStep,
     AIResponse,
+    Analysis,
     ApprovalRequest,
     AuditFinding,
     BenchmarkPrompt,
     Brand,
     Citation,
     Experiment,
+    LLMCall,
     MemoryRecord,
     MetricSnapshot,
     Page,
     Project,
     Recommendation,
 )
+
+
+def data_origin(is_mock: bool) -> str:
+    """Label for answer-engine data: "simulated" when the deterministic mock
+    produced it, "observed" when a real provider API returned it."""
+    return "simulated" if is_mock else "observed"
 
 
 def ts(dt: datetime | None) -> str | None:
@@ -101,7 +109,7 @@ def response(r: AIResponse, *, mentions: list[dict] | None = None, citations: li
          "model": r.model, "model_version": r.model_version, "result_source": r.result_source, "is_mock": r.is_mock,
          "trial_index": r.trial_index, "text": r.text, "search_queries": r.search_queries, "latency_ms": r.latency_ms,
          "input_tokens": r.input_tokens, "output_tokens": r.output_tokens, "cost_usd": r.cost_usd,
-         "from_cache": r.from_cache, "error": r.error, "injection_flags": r.injection_flags,
+         "from_cache": r.from_cache, "error": r.error, "data_origin": data_origin(r.is_mock), "injection_flags": r.injection_flags,
          "created_at": ts(r.created_at), "mentions": mentions or [], "citations": citations or []}
     if raw:
         d["raw"] = r.raw
@@ -111,7 +119,7 @@ def response(r: AIResponse, *, mentions: list[dict] | None = None, citations: li
 def metric(m: MetricSnapshot) -> dict[str, Any]:
     return {"id": m.id, "run_id": m.run_id, "metric": m.metric, "provider": m.provider, "brand_id": m.brand_id,
             "value": m.value, "numerator": m.numerator, "denominator": m.denominator, "ci_low": m.ci_low,
-            "ci_high": m.ci_high, "is_mock": m.is_mock, "details": m.details, "created_at": ts(m.created_at)}
+            "ci_high": m.ci_high, "is_mock": m.is_mock, "data_origin": data_origin(m.is_mock), "details": m.details, "created_at": ts(m.created_at)}
 
 
 def recommendation(r: Recommendation) -> dict[str, Any]:
@@ -138,3 +146,20 @@ def memory(m: MemoryRecord, similarity: float | None = None) -> dict[str, Any]:
     return {"id": m.id, "kind": m.kind, "strategy_key": m.strategy_key, "content": m.content, "data": m.data,
             "run_id": m.run_id, "experiment_id": m.experiment_id, "created_at": ts(m.created_at),
             "similarity": None if similarity is None else round(similarity, 4)}
+
+
+def analysis(a: Analysis) -> dict[str, Any]:
+    """Model analysis is the language model's reading of the evidence. It is
+    never observed search data, so it carries its own origin label."""
+    return {"id": a.id, "run_id": a.run_id, "kind": a.kind, "provider": a.provider, "model": a.model,
+            "is_mock": a.is_mock, "status": a.status, "content": a.content, "checks": a.checks, "error": a.error,
+            "cached": a.cached, "data_origin": "model_analysis_mock" if a.is_mock else "model_analysis",
+            "created_at": ts(a.created_at)}
+
+
+def llm_call(c: LLMCall) -> dict[str, Any]:
+    return {"id": c.id, "run_id": c.run_id, "task": c.task, "provider": c.provider, "model": c.model,
+            "status": c.status, "attempts": c.attempts, "prompt_tokens": c.prompt_tokens,
+            "completion_tokens": c.completion_tokens, "reasoning_tokens": c.reasoning_tokens,
+            "total_tokens": c.total_tokens, "latency_ms": c.latency_ms, "finish_reason": c.finish_reason,
+            "error": c.error, "notes": c.notes, "created_at": ts(c.created_at)}

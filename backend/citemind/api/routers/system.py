@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from ...config import get_settings
 from ...db import get_db
+from ...llm.service import llm_status
 from ...providers.registry import provider_statuses
 
 router = APIRouter(tags=["system"])
@@ -50,3 +51,10 @@ def settings():
         "cache_ttl_hours": s.cache_ttl_hours,
         "provider_requests_per_minute": s.provider_requests_per_minute,
     }
+
+
+@router.get("/llm")
+def llm():
+    """Analysis model status. The API key is never returned, only whether
+    one is set on the server."""
+    return llm_status(get_settings())

@@ -40,7 +40,7 @@ def test_demo_workflow_over_http(client, demo_site):
     pid, run = p["id"], p["run"]
     done = wait(client, run["id"])
     assert done["status"] == "succeeded", done["error"]
-    assert [s["status"] for s in done["steps"]] == ["succeeded"] * 11
+    assert [s["status"] for s in done["steps"]] == ["succeeded"] * 13
 
     # Live progress stream (SSE) replays stored events then ends.
     with client.stream("GET", f"/api/runs/{run['id']}/stream") as s:
@@ -57,10 +57,26 @@ def test_demo_workflow_over_http(client, demo_site):
     findings = client.get(f"/api/projects/{pid}/findings").json()["findings"]
     assert any(f["check_id"] == "ai_bot_blocked" for f in findings)
     prompts = client.get(f"/api/projects/{pid}/prompts").json()
-    assert len(prompts) == 12 and prompts[0]["latest"]["responses"] == 3
+    active = [x for x in prompts if x["is_active"]]
+    assert len(active) == 12 and active[0]["latest"]["responses"] == 3
+    # Queries the analysis model suggested are stored switched off, apart from the benchmark.
+    suggested = [x for x in prompts if x["source"].startswith("model_suggested")]
+    assert suggested and not any(x["is_active"] or x["is_benchmark"] for x in suggested)
+    assert all(x["source"] == "model_suggested_mock" for x in suggested)
 
     resp = client.get(f"/api/projects/{pid}/responses", params={"limit": 5}).json()
     assert resp["total"] == 36 and resp["items"][0]["is_mock"]
+    assert resp["items"][0]["data_origin"] == "simulated"
+
+    llm = client.get("/api/llm").json()
+    assert llm["active"] == "mock" and llm["nvidia_key_set"] is False and "api_key" not in llm
+    an = client.get(f"/api/projects/{pid}/analyses").json()
+    assert an["run_id"] == run["id"] and "not observed search data" in an["note"]
+    assert {a["kind"] for a in an["analyses"]} >= {"entities", "audit_report", "plan"}
+    assert all(a["data_origin"] == "model_analysis_mock" for a in an["analyses"])
+    assert an["suggested_prompts"] and not an["suggested_prompts"][0]["is_active"]
+    usage = client.get(f"/api/projects/{pid}/llm-usage", params={"run_id": run["id"]}).json()
+    assert usage["calls"] and usage["totals"]["ok"]["calls"] >= 6
     one = client.get(f"/api/responses/{resp['items'][0]['id']}").json()
     assert "raw" in one
 

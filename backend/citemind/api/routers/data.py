@@ -14,12 +14,14 @@ from ...models import (
     AgentRun,
     AgentStep,
     AIResponse,
+    Analysis,
     ApprovalRequest,
     AuditFinding,
     BenchmarkPrompt,
     Brand,
     BrandMention,
     Citation,
+    LLMCall,
     MetricSnapshot,
     Page,
     Project,
@@ -342,3 +344,43 @@ def delete_brand(brand_id: int, db: Session = Depends(get_db)):
         raise HTTPException(status_code=409, detail="the project's own brand cannot be removed")
     db.delete(b)
     db.commit()
+
+
+# ------------------------------------------------------------ model analysis
+ANALYSIS_NOTE = ("Model analysis is a language model's reading of the crawled pages and stored answers. "
+                 "It is not observed search data: suggested queries are not real user searches and nothing "
+                 "here is a ranking, visibility score or citation from a live search engine.")
+
+
+@router.get("/projects/{project_id}/analyses")
+def analyses(project_id: int, run_id: int | None = None, db: Session = Depends(get_db)):
+    p = project_or_404(project_id, db)
+    if run_id is None:
+        run_id = db.scalar(select(Analysis.run_id).where(Analysis.project_id == p.id)
+                           .order_by(Analysis.created_at.desc()).limit(1))
+    else:
+        run_id = _run_id(db, p, run_id)
+    rows = [] if run_id is None else db.scalars(
+        select(Analysis).where(Analysis.project_id == p.id, Analysis.run_id == run_id).order_by(Analysis.id)).all()
+    suggested = db.scalars(select(BenchmarkPrompt).where(
+        BenchmarkPrompt.project_id == p.id, BenchmarkPrompt.source.in_(("model_suggested", "model_suggested_mock")))
+        .order_by(BenchmarkPrompt.created_at.desc()).limit(50)).all()
+    return {"run_id": run_id, "note": ANALYSIS_NOTE, "analyses": [S.analysis(a) for a in rows],
+            "suggested_prompts": [S.prompt(x) for x in suggested]}
+
+
+@router.get("/projects/{project_id}/llm-usage")
+def llm_usage(project_id: int, run_id: int | None = None, limit: int = Query(50, ge=1, le=500),
+              db: Session = Depends(get_db)):
+    p = project_or_404(project_id, db)
+    q = select(LLMCall).where(LLMCall.project_id == p.id)
+    if run_id is not None:
+        q = q.where(LLMCall.run_id == _run_id(db, p, run_id))
+    calls = db.scalars(q.order_by(LLMCall.created_at.desc()).limit(limit)).all()
+    tq = select(LLMCall.status, func.count(), func.coalesce(func.sum(LLMCall.total_tokens), 0),
+                func.coalesce(func.avg(LLMCall.latency_ms), 0)).where(LLMCall.project_id == p.id)
+    if run_id is not None:
+        tq = tq.where(LLMCall.run_id == run_id)
+    totals = {st: {"calls": n, "tokens": int(tok), "avg_latency_ms": round(float(lat))}
+              for st, n, tok, lat in db.execute(tq.group_by(LLMCall.status)).all()}
+    return {"totals": totals, "calls": [S.llm_call(c) for c in calls]}

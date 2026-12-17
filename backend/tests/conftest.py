@@ -11,7 +11,9 @@ os.environ["CITEMIND_CRAWL_ALLOW_HOSTS"] = "127.0.0.1"
 os.environ["CITEMIND_CRAWL_DELAY_SECONDS"] = "0"
 os.environ["CITEMIND_PROVIDERS"] = "mock"
 os.environ["CITEMIND_EXECUTION_MODE"] = "inline"
-for k in ("OPENAI_API_KEY", "GEMINI_API_KEY", "PERPLEXITY_API_KEY", "CITEMIND_API_TOKEN"):
+os.environ["CITEMIND_LLM_PROVIDER"] = "mock"
+for k in ("OPENAI_API_KEY", "GEMINI_API_KEY", "PERPLEXITY_API_KEY", "CITEMIND_API_TOKEN",
+          "NVIDIA_API_KEY", "NVIDIA_MODEL", "NVIDIA_BASE_URL"):
     os.environ.pop(k, None)
 
 import pytest  # noqa: E402

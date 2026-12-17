@@ -6,6 +6,7 @@ import re
 
 _SECRET_PATTERNS = [
     re.compile(r"sk-[A-Za-z0-9_\-]{16,}"),
+    re.compile(r"nvapi-[A-Za-z0-9_\-]{16,}"),
     re.compile(r"pplx-[A-Za-z0-9]{16,}"),
     re.compile(r"AIza[0-9A-Za-z_\-]{20,}"),
     re.compile(r"(?i)(bearer\s+)[A-Za-z0-9._\-]{12,}"),

@@ -734,6 +734,8 @@ def step_learn(ctx: StepContext) -> dict[str, Any]:
     return out
 
 
+from .analysis_steps import step_analyse, step_report  # noqa: E402
+
 STEP_FUNCS = {
     "crawl": ("crawler", step_crawl),
     "audit": ("crawler", step_audit),
@@ -743,14 +745,16 @@ STEP_FUNCS = {
     "citations": ("citation_intelligence", step_citations),
     "competitors": ("competitor_intelligence", step_competitors),
     "metrics": ("evaluation", step_metrics),
+    "analyse": ("analysis", step_analyse),
     "optimise": ("optimisation", step_optimise),
     "verify": ("verification", step_verify),
+    "report": ("analysis", step_report),
     "learn": ("memory_learning", step_learn),
 }
 
 WORKFLOWS: dict[str, list[str]] = {
     "audit": ["crawl", "audit", "discovery", "prompts", "ai_search", "citations", "competitors", "metrics",
-              "optimise", "verify", "learn"],
+              "analyse", "optimise", "verify", "report", "learn"],
     "evaluation": ["crawl", "audit", "discovery", "prompts", "ai_search", "citations", "competitors", "metrics", "learn"],
     "monitor": ["crawl", "audit", "prompts", "ai_search", "citations", "competitors", "metrics", "learn"],
 }

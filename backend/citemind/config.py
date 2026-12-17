@@ -68,12 +68,64 @@ class Settings(BaseSettings):
     gemini_api_key: str | None = Field(default=None, validation_alias="GEMINI_API_KEY")
     perplexity_api_key: str | None = Field(default=None, validation_alias="PERPLEXITY_API_KEY")
 
+    # ---- Analysis model (LLM) ------------------------------------------------
+    # The analysis model reads crawled pages and observed AI answers and
+    # writes model analysis (entities, gaps, reports, plans). It never stands
+    # in for observed AI search data. "auto" uses NVIDIA NIM when
+    # NVIDIA_API_KEY is set and otherwise skips model analysis; "mock" is a
+    # deterministic, labelled stand-in for demos and tests.
+    llm_provider: str = "auto"
+    nvidia_api_key: str | None = Field(default=None, validation_alias="NVIDIA_API_KEY")
+    nvidia_model: str = Field(default="nvidia/nemotron-3.5-lightning-30b-a3b", validation_alias="NVIDIA_MODEL")
+    nvidia_base_url: str = Field(default="https://integrate.api.nvidia.com/v1", validation_alias="NVIDIA_BASE_URL")
+    llm_timeout_seconds: float = 120.0
+    llm_max_retries: int = 3
+    llm_max_concurrency: int = 4
+    llm_requests_per_minute: int = 30
+    llm_max_output_tokens: int = 4096
+    # "json_object" sends response_format {"type": "json_object"}; "prompt"
+    # relies on the instructions alone. Output is schema-validated either way.
+    llm_json_mode: str = "json_object"
+    llm_thinking: bool = False
+    llm_cache_ttl_hours: int = 24
+    run_max_llm_requests: int = 20
+    run_max_llm_tokens: int = 200_000
+
     @field_validator("execution_mode")
     @classmethod
     def _mode(cls, v: str) -> str:
         if v not in {"inline", "worker"}:
             raise ValueError("CITEMIND_EXECUTION_MODE must be 'inline' or 'worker'")
         return v
+
+    @field_validator("llm_provider")
+    @classmethod
+    def _llm(cls, v: str) -> str:
+        v = v.strip().lower()
+        if v not in {"auto", "nvidia", "mock", "none"}:
+            raise ValueError("CITEMIND_LLM_PROVIDER must be auto, nvidia, mock or none")
+        return v
+
+    @field_validator("llm_json_mode")
+    @classmethod
+    def _json_mode(cls, v: str) -> str:
+        if v not in {"json_object", "prompt"}:
+            raise ValueError("CITEMIND_LLM_JSON_MODE must be 'json_object' or 'prompt'")
+        return v
+
+    @field_validator("nvidia_base_url")
+    @classmethod
+    def _base_url(cls, v: str) -> str:
+        if not v.startswith("https://") and not v.startswith("http://localhost") and not v.startswith("http://127.0.0.1"):
+            raise ValueError("NVIDIA_BASE_URL must be an https URL (or a local self-hosted NIM)")
+        return v.rstrip("/")
+
+    @property
+    def llm_active(self) -> str:
+        """The analysis provider in effect: nvidia, mock or none."""
+        if self.llm_provider == "auto":
+            return "nvidia" if self.nvidia_api_key else "none"
+        return self.llm_provider
 
     @property
     def provider_list(self) -> list[str]:
@@ -101,6 +153,8 @@ class Settings(BaseSettings):
             "crawl_max_depth": self.crawl_max_depth,
             "trials_per_prompt": self.trials_per_prompt,
             "max_prompts": self.max_prompts_per_run,
+            "max_llm_requests": self.run_max_llm_requests,
+            "max_llm_tokens": self.run_max_llm_tokens,
         }
 
 
