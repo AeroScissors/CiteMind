@@ -37,6 +37,10 @@ async function shot(page: Page, name: string) {
   await page.screenshot({ path: path.join(OUT, `${name}.png`), fullPage: true });
 }
 
+async function theme(page: import("@playwright/test").Page): Promise<string> {
+  return page.evaluate(() => (document.documentElement.classList.contains("dark") ? "dark" : "light"));
+}
+
 test("every validation project shows genuine model answers with the right labels", async ({ page, request }) => {
   const list = await projects(request);
   expect(list.length, "validation projects with a succeeded run").toBeGreaterThan(0);
@@ -79,7 +83,7 @@ test("every validation project shows genuine model answers with the right labels
         ["analysis", `${base}/analysis`], ["recommendations", `${base}/recommendations`]] as const) {
         await page.goto(url);
         await page.waitForLoadState("networkidle");
-        await shot(page, `${slug}-${name}-light`);
+        await shot(page, `${slug}-${name}-${await theme(page)}`);
       }
     }
     report.push(row);
@@ -88,15 +92,18 @@ test("every validation project shows genuine model answers with the right labels
   // Dark theme and a phone-sized screen for the first project.
   const first = list[0];
   await page.goto(`/projects/${first.id}/responses`);
+  // The dashboard starts dark; the toggle gives the other theme.
+  const startTheme = await theme(page);
   await page.getByRole("button", { name: /theme/i }).click();
   await page.waitForLoadState("networkidle");
-  await shot(page, "responses-dark");
+  const otherTheme = await theme(page);
+  await shot(page, `responses-${otherTheme}`);
   await page.goto(`/projects/${first.id}`);
-  await shot(page, "overview-dark");
+  await shot(page, `overview-${otherTheme}`);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`/projects/${first.id}/responses`);
   await expect(page.getByText("Model only").first()).toBeVisible({ timeout: 30_000 });
-  await shot(page, "responses-mobile-dark");
+  await shot(page, `responses-mobile-${otherTheme}`);
   const layout: Record<string, unknown> = {};
   for (const sub of ["", "/audit", "/responses", "/recommendations"]) {
     await page.goto(`/projects/${first.id}${sub}`);
@@ -105,10 +112,14 @@ test("every validation project shows genuine model answers with the right labels
     layout[sub || "/"] = await page.evaluate(() => ({
       scroll_width: document.documentElement.scrollWidth,
       viewport: window.innerWidth,
-      dark: document.documentElement.classList.contains("dark"),
+      theme: document.documentElement.classList.contains("dark") ? "dark" : "light",
     }));
   }
-  await shot(page, "recommendations-mobile-dark");
+  await shot(page, `recommendations-mobile-${otherTheme}`);
+  await page.getByRole("button", { name: /theme/i }).click();
+  await page.waitForLoadState("networkidle");
+  await shot(page, `recommendations-mobile-${await theme(page)}`);
+  layout.themes = { start: startTheme, after_toggle: otherTheme, after_second_toggle: await theme(page) };
 
   // A run where one real provider failed every request: its failed answers
   // must not carry a data label, and the run must still read "Model only".

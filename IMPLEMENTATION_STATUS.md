@@ -22,19 +22,21 @@ checked both locally and in the Docker Compose stack.
 |---|---|---|
 | Orchestrator (step engine) | Tested | checkpoints, resume, cancel, budgets, heartbeats; inline or worker mode |
 | Discovery | Tested | brand, category, services, locations from pages and structured data |
-| Crawler | Tested | SSRF-safe fetcher, robots.txt, sitemap, rate limit, page and size limits |
+| Crawler | Tested, and live on 8 real websites | SSRF-safe fetcher, robots.txt, sitemap, rate limit, page and size limits; starts at the page given, so a path such as `/psf/about/` is kept |
 | Crawler JavaScript rendering (Playwright) | Built, untested | off by default (`CITEMIND_CRAWL_RENDER_JS`) |
 | Website audit (25 checks) | Tested | |
 | Prompt research | Tested | five intents, benchmark prompts, user prompts, injection filter |
 | AI search: mock provider | Tested | deterministic, labelled "mock" on every run and response |
-| AI search: OpenAI, Gemini, Perplexity | Contract-tested only | never called with a real key |
+| AI search: OpenAI, Gemini, Perplexity | Contract-tested; live only with a rejected key | never called with a working key (no keys in the repository secrets). Live calls with a deliberately invalid key return 401 / 400 / 401 and are reported as non-retryable authentication errors |
+| AI answers: NVIDIA model without search (`nvidia_chat`) | Tested live on 8 real websites | real model answers, labelled **Model only**: written from the model's own knowledge with no web search, so they are not search results and their links are not retrieved pages. See [VALIDATION_REPORT.md](VALIDATION_REPORT.md) |
 | Competitor intelligence | Tested | |
 | Citation intelligence | Tested | classification and support checks against cited pages |
 | Optimisation | Tested | robots.txt, JSON-LD, FAQ and content-gap recommendations from site facts only |
 | Verification | Tested | |
 | Analysis model: NVIDIA NIM client | Tested live (GitHub Actions) and against a mocked endpoint | live: authentication, model listed, inference, streaming with usage and time to first token, JSON mode, rejected key, unknown model (404), timeout. Mocked: retries and backoff, `Retry-After`, 202 handling, `response_format` and `stream_options` fallbacks, `<think>` handling, tool calls, key redaction |
 | Analysis tasks (entities, query suggestions, content gaps, citation sources, audit report, tool-calling plan) | Tested live on the fictional demo site, and offline | live: all six schema-valid, every kept quote re-found on its page, every cited source observed, report references real, tool calls then JSON plan, cache reuse on a second audit, usage recorded. Answers analysed were simulated (mock provider) |
-| NVIDIA smoke and live pipeline tests (GitHub Actions) | Run on `develop`: smoke 5/5, full pipeline 19/19 | `.github/workflows/nvidia-smoke-test.yml`, manual trigger, `suite` smoke or full |
+| NVIDIA smoke and live pipeline tests (GitHub Actions) | Run on `develop`: smoke 5/5, full pipeline 19/19 | `.github/workflows/nvidia-smoke-test.yml`, manual trigger, `suite` smoke, full, validation or benchmark |
+| Real-website validation, fault tests and model benchmark | Run on `develop` | `suite` validation (8 real sites, fault tests, browser QA on the real audits) and benchmark (Nemotron models on identical inputs). Results in [VALIDATION_REPORT.md](VALIDATION_REPORT.md) |
 | Memory and learning | Tested | strategy scores, outcomes, failed approaches, pgvector recall |
 | Scheduled monitoring | Tested (scheduling logic) | the worker's timed loop was exercised only by the stack running; no long-running test |
 
@@ -56,8 +58,7 @@ competitor analysis, citation explorer and network, recommendations,
 experiments and history, agent memory, provider configuration and settings.
 One browser test (Playwright, in CI) clicks through onboarding, the run
 workspace, metrics, website audit, responses with raw evidence,
-recommendations and experiments, and passes. Light/dark theme and mobile
-layout were not checked visually.
+recommendations and experiments, and passes. A second browser test (`frontend/e2e/realdata.spec.ts`) runs on real-website audits in the validation suite and measures the dark mobile layout; see VALIDATION_REPORT.md.
 
 ## Infrastructure
 
@@ -75,9 +76,9 @@ layout were not checked visually.
 
 * Polling NVIDIA results that come back as HTTP 202 (pending). CiteMind reports
   these as an error instead.
-* Limits for the future Nemotron models (Super VL 120B, Ultra 550B) are not
-  checked; they run without an output cap and without tool calling until
-  they are.
+* Tool calling and output limits for Nemotron Super VL 120B are not
+  checked, so it runs the plan task without tool calling. Nemotron Ultra 550B
+  timed out on every request in the benchmark and was not measured.
 
 See phase 6 in [ROADMAP.md](ROADMAP.md): DNS pinning, multi-user accounts,
 strict dashboard CSP, pull request or CMS integrations, a real embedding

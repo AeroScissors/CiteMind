@@ -164,7 +164,7 @@ export default function RecommendationsPage({ params }: { params: Promise<{ id: 
   const [status, setStatus] = useState("pending_approval");
   const { data, error, mutate } = useApi<Recommendation[]>(`/projects/${id}/recommendations${status ? `?status=${status}` : ""}`);
   return (
-    <div className="grid gap-4">
+    <div className="grid min-w-0 gap-4 [overflow-wrap:anywhere]">
       <PageHeader
         title="Optimisation recommendations"
         description="Evidence-backed changes drafted from your own pages and the AI answers collected. Nothing here invents facts: gaps are marked “Needs your input”."

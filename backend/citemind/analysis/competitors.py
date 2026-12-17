@@ -29,6 +29,8 @@ _GENERIC = {
     "category", "accuracy", "trust", "evidence", "expertise", "updated", "free", "paid", "yes", "no", "both",
     "each", "all", "other", "others", "also", "and", "or", "but", "so", "then", "first", "second", "third",
     "finally", "next", "lastly", "important", "warning", "caution", "disclaimer", "answer", "question",
+    "strengths", "strength", "weaknesses", "weakness", "vibe", "culture", "focus", "cross-platform", "platform",
+    "platforms", "identify", "choose", "check", "compare", "look", "read", "find", "try", "ask", "visit", "think",
 }
 
 

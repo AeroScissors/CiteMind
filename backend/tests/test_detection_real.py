@@ -58,3 +58,12 @@ def test_analysis_outputs_seen_on_real_sites_are_normalised_not_rejected():
     assert len(g.gaps[0].why) <= 400
     e = EntitiesOut.model_validate({"business_name": ["NHS website"], "category": {"value": "health information"}})
     assert (e.business_name, e.category) == ("NHS website", "health information")
+
+
+def test_list_labels_from_real_answers_are_not_competitors():
+    from citemind.analysis.competitors import candidates_from_responses
+
+    text = ("- **Strengths:** fast\n- **Cross-platform**: yes\n- **Vibe:** intense\n"
+            "1. **Identify Your Taste:** read widely\n- **RocksDB:** an embedded store\n")
+    names = {c.name for c in candidates_from_responses([(1, text), (2, text)], known_names=["SQLite"])}
+    assert names == {"RocksDB"}
