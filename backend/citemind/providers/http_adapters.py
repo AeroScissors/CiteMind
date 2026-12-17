@@ -46,9 +46,25 @@ def _post(client: httpx.Client, url: str, *, headers: dict[str, str], json: dict
             msg = ""
         raise ProviderError(f"HTTP {resp.status_code}: {str(msg)[:300]}", status=resp.status_code)
     try:
-        return resp.json()
+        data = resp.json()
     except ValueError as exc:
-        raise ProviderError("response was not JSON") from exc
+        raise ProviderError("response was not JSON", retryable=True) from exc
+    if not isinstance(data, dict):
+        raise ProviderError(f"response was JSON but not an object ({type(data).__name__})", retryable=True)
+    return data
+
+
+def _require_answer(res: ProviderResult, data: dict[str, Any]) -> ProviderResult:
+    """An answer with no text is a failed request, not an answer that leaves
+    the brand out: storing it would lower every visibility metric."""
+    if (res.text or "").strip():
+        return res
+    status = data.get("status")
+    why = data.get("incomplete_details") or data.get("error") or data.get("promptFeedback") or status
+    reason = f" ({str(why)[:120]})" if why else ""
+    # A response the vendor marked incomplete or blocked will not change on retry.
+    retryable = status not in ("incomplete", "failed") and not data.get("promptFeedback")
+    raise ProviderError(f"response contained no answer text{reason}", retryable=retryable)
 
 
 class _Base:
@@ -89,7 +105,7 @@ class OpenAIProvider(_Base):
         data, ms = self._timed(lambda: _post(
             self.client, self.endpoint,
             headers={"Authorization": f"Bearer {self._key}", "Content-Type": "application/json"}, json=body))
-        return parse_openai(data, ms)
+        return _require_answer(parse_openai(data, ms), data)
 
 
 def parse_openai(data: dict[str, Any], latency_ms: int | None = None) -> ProviderResult:
@@ -148,7 +164,10 @@ class GeminiProvider(_Base):
         body = {"contents": [{"parts": [{"text": prompt}]}], "tools": [{"google_search": {}}]}
         data, ms = self._timed(lambda: _post(
             self.client, url, headers={"x-goog-api-key": self._key, "Content-Type": "application/json"}, json=body))
-        return parse_gemini(data, self.model, ms)
+        res = parse_gemini(data, self.model, ms)
+        finish = ((data.get("candidates") or [{}])[0] or {}).get("finishReason")
+        meta = data if finish in (None, "STOP") else {**data, "status": "incomplete", "incomplete_details": finish}
+        return _require_answer(res, meta)
 
 
 def parse_gemini(data: dict[str, Any], model: str, latency_ms: int | None = None) -> ProviderResult:
@@ -202,7 +221,7 @@ class PerplexityProvider(_Base):
         data, ms = self._timed(lambda: _post(
             self.client, self.endpoint,
             headers={"Authorization": f"Bearer {self._key}", "Content-Type": "application/json"}, json=body))
-        return parse_perplexity(data, self.model, ms)
+        return _require_answer(parse_perplexity(data, self.model, ms), data)
 
 
 _MARKER = re.compile(r"\[(\d{1,3})\]")

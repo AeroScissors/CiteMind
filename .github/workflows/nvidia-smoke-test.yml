@@ -7,16 +7,36 @@ name: NVIDIA smoke test
 # real model and checks citation accuracy, structured outputs, data-origin
 # labels, usage tracking, caching, error handling and streaming (about 20 more
 # requests). AI answers in "full" come from the mock provider and are
-# labelled simulated. The key is passed only to the steps that need it and is
-# never printed or saved.
+# labelled simulated.
+#
+# "validation" audits the real public websites listed in
+# backend/citemind/validation/ground_truth.json (robots.txt obeyed, a few
+# pages per site, a delay between requests, no forms, no logins), scores the
+# results against that hand-verified ground truth, runs live failure tests
+# and then browser QA on the stored real data. Answers come from an NVIDIA
+# model without web search (labelled "model only"), plus OpenAI, Gemini or
+# Perplexity only if that provider's key is already a repository secret.
+# "benchmark" runs the analysis steps with each listed NVIDIA model on
+# identical stored audits. Results are uploaded as workflow artifacts.
+#
+# Keys are passed only to the steps that need them and are never printed or
+# saved; the "Provider keys" step prints only whether each key is set.
 on:
   workflow_dispatch:
     inputs:
       suite:
-        description: "smoke = connection checks only; full = also the complete pipeline"
+        description: "smoke = connection checks; full = demo pipeline; validation = real websites + failure tests + browser QA; benchmark = NVIDIA model comparison"
         type: choice
-        options: [smoke, full]
+        options: [smoke, full, validation, benchmark]
         default: smoke
+      sites:
+        description: "validation/benchmark: comma-separated site ids, or all"
+        type: string
+        default: all
+      models:
+        description: "benchmark: comma-separated NVIDIA model ids (blank = the three Nemotron models)"
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -130,3 +150,205 @@ jobs:
               print(f"| {r['check']} | {res} | {r['ms']} | {r['detail'].replace('|', '/')} |")
           PY
           fi
+
+  validation:
+    if: inputs.suite == 'validation'
+    needs: smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: citemind
+          POSTGRES_PASSWORD: citemind
+          POSTGRES_DB: citemind
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U citemind -d citemind"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      CITEMIND_DATABASE_URL: postgresql+psycopg://citemind:citemind@localhost:5432/citemind
+      CITEMIND_LLM_PROVIDER: nvidia
+      CITEMIND_CRAWL_DELAY_SECONDS: "2"
+      CITEMIND_API_URL: http://localhost:8000
+      NVIDIA_MODEL: nvidia/nemotron-3.5-lightning-30b-a3b
+      OUT: ${{ github.workspace }}/validation-out
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: backend/pyproject.toml
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install backend and migrate
+        working-directory: backend
+        run: |
+          pip install -e ".[dev]"
+          citemind migrate
+          mkdir -p "$OUT"
+      - name: Provider keys (prints only whether each is set)
+        id: keys
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          PERPLEXITY_API_KEY: ${{ secrets.PERPLEXITY_API_KEY }}
+        run: |
+          providers="nvidia_chat"
+          for p in OPENAI GEMINI PERPLEXITY; do
+            v="${p}_API_KEY"
+            if [ -n "${!v}" ]; then echo "$v is set"; providers="$providers,$(echo $p | tr A-Z a-z)"; else echo "$v is not set"; fi
+          done
+          echo "providers=$providers" >> "$GITHUB_OUTPUT"
+          echo "{\"answer_providers\": \"$providers\"}" > "$OUT/providers.json"
+      - name: Audit real websites and score against ground truth
+        working-directory: backend
+        env:
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          PERPLEXITY_API_KEY: ${{ secrets.PERPLEXITY_API_KEY }}
+          CITEMIND_PROVIDERS: ${{ steps.keys.outputs.providers }}
+        run: |
+          python -m citemind.validation.realsites --sites "${{ inputs.sites }}" \
+            --providers "${{ steps.keys.outputs.providers }}" --json-out "$OUT/realsites.json"
+      - name: Live failure tests
+        if: always()
+        working-directory: backend
+        env:
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
+          CITEMIND_PROVIDERS: nvidia_chat
+        run: python -m citemind.validation.faults --json-out "$OUT/faults.json"
+      - name: Start API and dashboard on the stored real data
+        if: always()
+        run: |
+          (cd backend && nohup uvicorn citemind.api.main:app --port 8000 > "$OUT/api.log" 2>&1 &)
+          cd frontend
+          npm ci
+          npm run build
+          cp -r .next/static .next/standalone/.next/static
+          nohup node .next/standalone/server.js > "$OUT/web.log" 2>&1 &
+          npx --yes wait-on -t 60000 http-get://localhost:3000 http-get://localhost:8000/api/health
+      - name: Browser QA on genuine audit data
+        if: always()
+        working-directory: frontend
+        env:
+          REALDATA: "1"
+          REALDATA_SHOTS: ${{ github.workspace }}/validation-out/screens
+        run: |
+          npx playwright install --with-deps chromium
+          npx playwright test e2e/realdata.spec.ts --reporter=list
+      - name: Summary
+        if: always()
+        working-directory: backend
+        run: |
+          python - "$OUT" >> "$GITHUB_STEP_SUMMARY" <<'PY'
+          import json, os, sys
+          out = sys.argv[1]
+          p = os.path.join(out, "realsites.json")
+          if os.path.exists(p):
+              d = json.load(open(p))
+              print("### Real-site validation")
+              print("| Site | Status | Robots agree | Answers | Questions | Hallucinated URLs |")
+              print("|---|---|---|---|---|---|")
+              for k, v in d["sites"].items():
+                  s = v.get("score") or {}
+                  print(f"| {k} | {v.get('status')} | {s.get('robots_ai_access', {}).get('agree')}/9 | "
+                        f"{s.get('answers', {}).get('ok')} | {s.get('questions')} | {s.get('urls', {}).get('hallucinated')}/{s.get('urls', {}).get('conclusive')} |")
+          p = os.path.join(out, "faults.json")
+          if os.path.exists(p):
+              print("### Live failure tests")
+              for r in json.load(open(p))["results"]:
+                  print(f"- {'pass' if r['passed'] else 'FAIL'} {r['check']}: {r['detail'][:200].replace('|', '/')}")
+          PY
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: validation-results
+          path: validation-out
+          retention-days: 30
+      - name: Results in the log (fallback copy)
+        if: always()
+        run: |
+          cd "$OUT"
+          for f in realsites.json faults.json providers.json screens/report.json; do
+            [ -f "$f" ] || continue
+            echo "::group::$f (gzip+base64)"
+            echo "BEGIN $f"
+            gzip -9c "$f" | base64 -w 4000
+            echo "END $f"
+            echo "::endgroup::"
+          done
+
+  benchmark:
+    if: inputs.suite == 'benchmark'
+    needs: smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: citemind
+          POSTGRES_PASSWORD: citemind
+          POSTGRES_DB: citemind
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U citemind -d citemind"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      CITEMIND_DATABASE_URL: postgresql+psycopg://citemind:citemind@localhost:5432/citemind
+      CITEMIND_CRAWL_DELAY_SECONDS: "2"
+      CITEMIND_PROVIDERS: nvidia_chat
+      NVIDIA_MODEL: nvidia/nemotron-3.5-lightning-30b-a3b
+      OUT: ${{ github.workspace }}/benchmark-out
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: backend/pyproject.toml
+      - name: Install backend and migrate
+        run: |
+          pip install -e ".[dev]"
+          citemind migrate
+          mkdir -p "$OUT"
+      - name: Benchmark NVIDIA models on identical audits
+        env:
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
+          SITES: ${{ inputs.sites }}
+          MODELS: ${{ inputs.models }}
+        run: |
+          [ "$SITES" = "all" ] && SITES="sqlite,monzo,lrb"
+          args=(--sites "$SITES" --json-out "$OUT/benchmark.json")
+          [ -n "$MODELS" ] && args+=(--models "$MODELS")
+          python -m citemind.validation.benchmark "${args[@]}"
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: benchmark-results
+          path: benchmark-out
+          retention-days: 30
+      - name: Results in the log (fallback copy)
+        if: always()
+        run: |
+          cd "$OUT"
+          [ -f benchmark.json ] || exit 0
+          echo "BEGIN benchmark.json"
+          gzip -9c benchmark.json | base64 -w 4000
+          echo "END benchmark.json"

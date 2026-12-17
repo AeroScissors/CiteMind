@@ -1,0 +1,106 @@
+import fs from "node:fs";
+import path from "node:path";
+import { type Page, expect, test } from "@playwright/test";
+
+// Browser QA on genuine audit data. Runs only when REALDATA=1, after the
+// real-site validation has audited public websites into the database (see
+// .github/workflows/nvidia-smoke-test.yml, suite "validation"). The answers in
+// those runs come from a real NVIDIA model without web search, so every page
+// must label them "Model only" and must never call them simulated or observed.
+const API = process.env.E2E_API_URL ?? "http://localhost:8000/api";
+const OUT = process.env.REALDATA_SHOTS ?? "test-results/realdata";
+
+test.skip(process.env.REALDATA !== "1", "set REALDATA=1 after a real-site validation run");
+
+type Proj = { id: number; name: string; website_url: string; last_run: { id: number; status: string } | null };
+
+async function projects(request: import("@playwright/test").APIRequestContext): Promise<Proj[]> {
+  const r = await request.get(`${API}/projects`);
+  expect(r.ok()).toBeTruthy();
+  return ((await r.json()) as Proj[]).filter((p) => p.name.endsWith("(validation)") && p.last_run?.status === "succeeded");
+}
+
+function watchErrors(page: Page) {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
+  page.on("console", (m) => {
+    if (m.type() === "error") errors.push(`console: ${m.text()}`);
+  });
+  page.on("response", (r) => {
+    if (r.url().includes("/api/") && r.status() >= 500) errors.push(`HTTP ${r.status()} ${r.url()}`);
+  });
+  return errors;
+}
+
+async function shot(page: Page, name: string) {
+  fs.mkdirSync(OUT, { recursive: true });
+  await page.screenshot({ path: path.join(OUT, `${name}.png`), fullPage: true });
+}
+
+test("every validation project shows genuine model answers with the right labels", async ({ page, request }) => {
+  const list = await projects(request);
+  expect(list.length, "validation projects with a succeeded run").toBeGreaterThan(0);
+  const errors = watchErrors(page);
+  const report: Record<string, unknown>[] = [];
+
+  for (const p of list) {
+    const base = `/projects/${p.id}`;
+    const slug = p.name.replace(/\W+/g, "-").toLowerCase();
+    const row: Record<string, unknown> = { project: p.name };
+
+    await page.goto(base);
+    await expect(page.getByText("Real model, no web search.").first()).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByText("Simulated data.")).toHaveCount(0);
+    row.overview = "ok";
+
+    await page.goto(`${base}/runs`);
+    await expect(page.getByText("Model only").first()).toBeVisible();
+    await expect(page.getByText("Simulated", { exact: true })).toHaveCount(0);
+
+    await page.goto(`${base}/responses`);
+    await expect(page.getByText("Model only").first()).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByText("Observed", { exact: true })).toHaveCount(0);
+    await expect(page.getByText("Simulated", { exact: true })).toHaveCount(0);
+    row.responses_labelled = await page.getByText("Model only").count();
+
+    await page.goto(`${base}/audit`);
+    await expect(page.getByText(/GPTBot: (allowed|blocked)/).first()).toBeVisible({ timeout: 30_000 });
+    row.ccbot = (await page.getByText(/CCBot: (allowed|blocked)/).first().textContent())?.trim();
+
+    await page.goto(`${base}/analysis`);
+    await expect(page.getByText("Model analysis").first()).toBeVisible();
+    await expect(page.getByText("Mock analysis")).toHaveCount(0);
+
+    await page.goto(`${base}/recommendations`);
+    await expect(page.getByRole("heading").first()).toBeVisible();
+
+    if (report.length < 2) {
+      for (const [name, url] of [["overview", base], ["audit", `${base}/audit`], ["responses", `${base}/responses`],
+        ["analysis", `${base}/analysis`], ["recommendations", `${base}/recommendations`]] as const) {
+        await page.goto(url);
+        await page.waitForLoadState("networkidle");
+        await shot(page, `${slug}-${name}-light`);
+      }
+    }
+    report.push(row);
+  }
+
+  // Dark theme and a phone-sized screen for the first project.
+  const first = list[0];
+  await page.goto(`/projects/${first.id}/responses`);
+  await page.getByRole("button", { name: /theme/i }).click();
+  await page.waitForLoadState("networkidle");
+  await shot(page, "responses-dark");
+  await page.goto(`/projects/${first.id}`);
+  await shot(page, "overview-dark");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/projects/${first.id}/responses`);
+  await expect(page.getByText("Model only").first()).toBeVisible({ timeout: 30_000 });
+  await shot(page, "responses-mobile-dark");
+  await page.goto(`/projects/${first.id}/audit`);
+  await shot(page, "audit-mobile-dark");
+
+  fs.mkdirSync(OUT, { recursive: true });
+  fs.writeFileSync(path.join(OUT, "report.json"), JSON.stringify({ projects: report, errors }, null, 1));
+  expect(errors, errors.join("\n")).toEqual([]);
+});

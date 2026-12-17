@@ -4,7 +4,7 @@ import Link from "next/link";
 import { use } from "react";
 import { RateBars, TrendChart } from "@/components/common/charts";
 import { MetricTile } from "@/components/common/metric-tile";
-import { MockNotice, Note, PageHeader, StatusBadge } from "@/components/common/notices";
+import { AnswersNotice, Note, PageHeader, StatusBadge, runOrigins } from "@/components/common/notices";
 import { RunAuditButton } from "@/components/common/run-button";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -54,7 +54,10 @@ export default function OverviewPage({ params }: { params: Promise<{ id: string 
           <Link className="text-accent underline" href={`/projects/${id}/settings`}>Open project settings</Link>
         </Note>
       ) : null}
-      <MockNotice show={!!data.metrics_run?.uses_mock} />
+      <AnswersNotice
+        origin={data.metrics_run?.answers_origin ?? (data.metrics_run?.uses_mock ? "simulated" : null)}
+        origins={runOrigins(data.metrics_run)}
+      />
 
       {data.latest_run ? (
         <Card className="flex flex-wrap items-center justify-between gap-3 p-4">

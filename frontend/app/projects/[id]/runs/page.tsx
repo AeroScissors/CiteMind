@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { use } from "react";
-import { MockBadge, PageHeader, StatusBadge } from "@/components/common/notices";
+import { OriginBadge, PageHeader, StatusBadge } from "@/components/common/notices";
 import { RunAuditButton } from "@/components/common/run-button";
 import { Card } from "@/components/ui/card";
 import { Empty, ErrorBox, Loading } from "@/components/ui/states";
@@ -51,7 +51,7 @@ export default function RunsPage({ params }: { params: Promise<{ id: string }> }
                     <StatusBadge status={r.status} />
                   </TD>
                   <TD className="space-x-1">
-                    {r.providers.join(", ")} <MockBadge show={r.uses_mock} />
+                    {r.providers.join(", ")} <OriginBadge origin={r.answers_origin ?? (r.uses_mock ? "simulated" : null)} />
                   </TD>
                   <TD className="text-right tabular-nums">{String(r.usage.ai_requests ?? 0)}</TD>
                   <TD className="text-right tabular-nums">{r.usage.unpriced_requests ? "unknown" : usd(Number(r.usage.cost_usd ?? 0))}</TD>

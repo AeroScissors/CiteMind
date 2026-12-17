@@ -3,7 +3,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { Suspense, use, useMemo, useState } from "react";
 import { ExternalLink, JsonView } from "@/components/common/json-view";
-import { MockNotice, OriginBadge, PageHeader } from "@/components/common/notices";
+import { AnswersNotice, OriginBadge, PageHeader } from "@/components/common/notices";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -150,7 +150,7 @@ function Explorer({ id }: { id: string }) {
   }, [offset, runParam, provider, promptId, mentioned, query]);
   const { data, error, isLoading } = useApi<{ run_id: number | null; total: number; items: AIResponse[] }>(`/projects/${id}/responses?${qs}`);
   const providers = Array.from(new Set((data?.items ?? []).map((r) => r.provider)));
-  const anyMock = (data?.items ?? []).some((r) => r.is_mock);
+  const origins = Array.from(new Set((data?.items ?? []).filter((r) => !r.error).map((r) => r.data_origin ?? (r.is_mock ? "simulated" : "observed"))));
 
   return (
     <div className="grid gap-4">
@@ -158,7 +158,7 @@ function Explorer({ id }: { id: string }) {
         title="AI response explorer"
         description={`Every answer collected${data?.run_id ? ` in run #${data.run_id}` : ""}, with the brands it named and the sources it cited. ${data ? `${data.total} responses match.` : ""}`}
       />
-      <MockNotice show={anyMock} />
+      <AnswersNotice origins={origins} />
       <form
         className="flex flex-wrap gap-2"
         onSubmit={(e) => {

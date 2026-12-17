@@ -26,10 +26,38 @@ from ..models import (
 )
 
 
-def data_origin(is_mock: bool) -> str:
+def data_origin(is_mock: bool, result_source: str | None = None) -> str:
     """Label for answer-engine data: "simulated" when the deterministic mock
-    produced it, "observed" when a real provider API returned it."""
-    return "simulated" if is_mock else "observed"
+    produced it, "model_only" when a real language model answered with no web
+    search (genuine output, but not AI search data), "observed" when a real AI
+    search provider API returned it."""
+    if is_mock:
+        return "simulated"
+    return "model_only" if result_source == "model_only" else "observed"
+
+
+def provider_origin(provider: str) -> str:
+    from ..providers.registry import MODEL_ONLY
+
+    if provider == "mock":
+        return "simulated"
+    return "model_only" if provider in MODEL_ONLY else "observed"
+
+
+def answers_origin(providers: list[str] | None, by_origin: dict[str, int] | None = None) -> str | None:
+    """One label for a run's answers: simulated, model_only, observed or mixed.
+
+    Once answers are stored, the label comes from them (``by_origin``); before
+    that it comes from the providers the run was planned with."""
+    if by_origin is not None:
+        kinds = {k for k, n in by_origin.items() if n}
+        if not kinds:
+            return "none"  # the answer step ran and stored no answers
+    else:
+        kinds = {provider_origin(p) for p in providers or []}
+    if not kinds:
+        return None
+    return kinds.pop() if len(kinds) == 1 else "mixed"
 
 
 def ts(dt: datetime | None) -> str | None:
@@ -49,7 +77,8 @@ def step(s: AgentStep) -> dict[str, Any]:
 
 def run(r: AgentRun, with_steps: bool = True) -> dict[str, Any]:
     d = {"id": r.id, "project_id": r.project_id, "kind": r.kind, "status": r.status, "current_step": r.current_step,
-         "budget": r.budget, "usage": r.usage, "providers": r.providers, "uses_mock": r.uses_mock, "error": r.error,
+         "budget": r.budget, "usage": r.usage, "providers": r.providers, "uses_mock": r.uses_mock,
+         "answers_origin": answers_origin(r.providers, (r.usage or {}).get("answers_by_origin")), "error": r.error,
          "experiment_id": r.experiment_id, "created_at": ts(r.created_at), "started_at": ts(r.started_at),
          "finished_at": ts(r.finished_at), "cancel_requested": r.cancel_requested}
     if with_steps:
@@ -109,7 +138,7 @@ def response(r: AIResponse, *, mentions: list[dict] | None = None, citations: li
          "model": r.model, "model_version": r.model_version, "result_source": r.result_source, "is_mock": r.is_mock,
          "trial_index": r.trial_index, "text": r.text, "search_queries": r.search_queries, "latency_ms": r.latency_ms,
          "input_tokens": r.input_tokens, "output_tokens": r.output_tokens, "cost_usd": r.cost_usd,
-         "from_cache": r.from_cache, "error": r.error, "data_origin": data_origin(r.is_mock), "injection_flags": r.injection_flags,
+         "from_cache": r.from_cache, "error": r.error, "data_origin": data_origin(r.is_mock, r.result_source), "injection_flags": r.injection_flags,
          "created_at": ts(r.created_at), "mentions": mentions or [], "citations": citations or []}
     if raw:
         d["raw"] = r.raw
@@ -119,7 +148,8 @@ def response(r: AIResponse, *, mentions: list[dict] | None = None, citations: li
 def metric(m: MetricSnapshot) -> dict[str, Any]:
     return {"id": m.id, "run_id": m.run_id, "metric": m.metric, "provider": m.provider, "brand_id": m.brand_id,
             "value": m.value, "numerator": m.numerator, "denominator": m.denominator, "ci_low": m.ci_low,
-            "ci_high": m.ci_high, "is_mock": m.is_mock, "data_origin": data_origin(m.is_mock), "details": m.details, "created_at": ts(m.created_at)}
+            "ci_high": m.ci_high, "is_mock": m.is_mock,
+            "data_origin": (m.details or {}).get("data_origin") or data_origin(m.is_mock), "details": m.details, "created_at": ts(m.created_at)}
 
 
 def recommendation(r: Recommendation) -> dict[str, Any]:

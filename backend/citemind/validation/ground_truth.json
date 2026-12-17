@@ -1,0 +1,325 @@
+{
+  "version": 1,
+  "verified_on": "2026-12-17",
+  "method": "Each fact below was read by hand on the site's own page named in 'source', using a web reader independent of CiteMind's crawler, on 2026-12-17. Some readings came from the reader's stored copy of the page, dated in 'read_copy'. robots.txt rules were read from the live or stored robots.txt file. Sites can change after this date, so a mismatch in a later run may be a change on the site, not a CiteMind error; the validation run records the robots.txt it fetched so the two can be compared.",
+  "notes": {
+    "competitors": "Competitor lists are a comparison set chosen by the tester, typed in as a user would at onboarding. They are not facts about the market and are not scored as ground truth.",
+    "project_inputs": "brand_name, category, location and competitors are what a user would type at onboarding. Unassisted discovery is scored separately, with no hints."
+  },
+  "sites": [
+    {
+      "id": "sqlite",
+      "industry": "Software (open-source database)",
+      "url": "https://sqlite.org/",
+      "domain": "sqlite.org",
+      "brand": "SQLite",
+      "aliases": [],
+      "project": {
+        "description": "SQLite is an in-process library that implements a self-contained, serverless, zero-configuration, transactional SQL database engine.",
+        "category": "embedded database engine",
+        "location": null,
+        "competitors": [
+          {"name": "PostgreSQL", "domain": "postgresql.org"},
+          {"name": "MySQL", "domain": "mysql.com"},
+          {"name": "DuckDB", "domain": "duckdb.org"}
+        ]
+      },
+      "location": null,
+      "offerings": [
+        {"name": "SQL database engine", "keywords": ["database engine", "sql database"]},
+        {"name": "Public domain source code", "keywords": ["public domain"]}
+      ],
+      "facts": [
+        {"claim": "SQLite is an in-process, serverless SQL database engine", "source": "https://sqlite.org/about.html", "read_copy": "2026-12-17",
+         "quote": "SQLite is an in-process library that implements a self-contained, serverless, zero-configuration, transactional SQL database engine."},
+        {"claim": "The SQLite code is in the public domain", "source": "https://sqlite.org/about.html", "read_copy": "2026-12-17",
+         "quote": "The code for SQLite is in the public domain and is thus free for use for any purpose, commercial or private."}
+      ],
+      "robots": {
+        "source": "https://sqlite.org/robots.txt", "read_copy": "2026-12-17 (live)",
+        "summary": "One group, User-agent: *, disallows /cvstrac, /src, /docsrc, /cgi, /contrib. No AI crawler named. No Sitemap line.",
+        "root_allowed": {"GPTBot": true, "OAI-SearchBot": true, "ChatGPT-User": true, "Google-Extended": true, "PerplexityBot": true, "ClaudeBot": true, "CCBot": true, "Bingbot": true, "Googlebot": true},
+        "sitemap_in_robots": false
+      },
+      "questions": [
+        {"q": "Under what licence or terms is the SQLite source code released?", "expect_any": ["public domain"]},
+        {"q": "Is SQLite a client-server database or an in-process library?", "expect_any": ["in-process", "serverless", "embedded", "library"]}
+      ]
+    },
+    {
+      "id": "psf",
+      "industry": "Non-profit (software foundation)",
+      "url": "https://www.python.org/psf/about/",
+      "domain": "python.org",
+      "brand": "Python Software Foundation",
+      "aliases": ["PSF"],
+      "project": {
+        "description": "The Python Software Foundation is the organization behind the open source Python programming language.",
+        "category": "open source software foundation",
+        "location": null,
+        "competitors": [
+          {"name": "Rust Foundation", "domain": "rustfoundation.org"},
+          {"name": "OpenJS Foundation", "domain": "openjsf.org"},
+          {"name": "Linux Foundation", "domain": "linuxfoundation.org"}
+        ]
+      },
+      "location": null,
+      "offerings": [
+        {"name": "PyCon US", "keywords": ["pycon"]},
+        {"name": "PyPI", "keywords": ["pypi", "package index", "package repository"]},
+        {"name": "Grants", "keywords": ["grant"]}
+      ],
+      "facts": [
+        {"claim": "The PSF is the organization behind Python", "source": "https://www.python.org/psf/about/", "read_copy": "2026-12-17",
+         "quote": "The Python Software Foundation is the organization behind the open source Python programming language."},
+        {"claim": "The PSF hosts PyCon US", "source": "https://www.python.org/psf/about/", "read_copy": "2026-12-17",
+         "quote": "We host PyCon US, the longest running annual event for celebrating, learning about, and coming together around Python."},
+        {"claim": "The PSF hosts PyPI", "source": "https://www.python.org/psf/about/", "read_copy": "2026-12-17",
+         "quote": "We host PyPI, the Python package repository relied on by thousands of users with a huge range of projects."}
+      ],
+      "robots": {
+        "source": "https://www.python.org/robots.txt", "read_copy": "2026-12-17",
+        "summary": "HTTrack, puf, MSIECrawler and Nutch blocked from the whole site; all other crawlers kept out of /~guido/orlijn/ and /webstats/ only. No AI crawler named. No Sitemap line.",
+        "root_allowed": {"GPTBot": true, "OAI-SearchBot": true, "ChatGPT-User": true, "Google-Extended": true, "PerplexityBot": true, "ClaudeBot": true, "CCBot": true, "Bingbot": true, "Googlebot": true},
+        "sitemap_in_robots": false
+      },
+      "questions": [
+        {"q": "Which annual conference does the Python Software Foundation host?", "expect_any": ["pycon"]},
+        {"q": "Which Python package repository does the Python Software Foundation host?", "expect_any": ["pypi", "python package index"]}
+      ]
+    },
+    {
+      "id": "nhs",
+      "industry": "Public sector health information",
+      "url": "https://www.nhs.uk/",
+      "domain": "nhs.uk",
+      "brand": "NHS website",
+      "aliases": ["NHS", "nhs.uk"],
+      "project": {
+        "description": "The NHS website for England, commissioned by NHS England, provides NHS health information.",
+        "category": "health information website",
+        "location": "England",
+        "competitors": [
+          {"name": "Patient", "domain": "patient.info"},
+          {"name": "Mayo Clinic", "domain": "mayoclinic.org"},
+          {"name": "WebMD", "domain": "webmd.com"}
+        ]
+      },
+      "location": {"place": "England", "source": "https://www.nhs.uk/about-us/about-the-nhs-website/", "read_copy": "2026-12-10",
+                   "quote": "We're focused on meeting the health and care needs of people across England."},
+      "offerings": [
+        {"name": "Health information", "keywords": ["health", "conditions", "symptoms"]}
+      ],
+      "facts": [
+        {"claim": "The NHS website is commissioned by NHS England", "source": "https://www.nhs.uk/about-us/about-the-nhs-website/", "read_copy": "2026-12-10",
+         "quote": "The NHS website is commissioned by NHS England."}
+      ],
+      "robots": {
+        "source": "https://www.nhs.uk/robots.txt", "read_copy": "2026-12-16",
+        "summary": "Ultraseek blocked from the whole site; AhrefsBot, Algolia Crawler and Googlebot kept out of search and some tools; all other crawlers kept out of a list of paths (search, some booking and tool pages). No AI crawler named. Has a Sitemap line.",
+        "root_allowed": {"GPTBot": true, "OAI-SearchBot": true, "ChatGPT-User": true, "Google-Extended": true, "PerplexityBot": true, "ClaudeBot": true, "CCBot": true, "Bingbot": true, "Googlebot": true},
+        "sitemap_in_robots": true
+      },
+      "questions": [
+        {"q": "Which organisation commissions the NHS website at www.nhs.uk?", "expect_any": ["nhs england"]},
+        {"q": "Which country's health services does the nhs.uk website cover?", "expect_any": ["england"]}
+      ]
+    },
+    {
+      "id": "mit",
+      "industry": "Higher education",
+      "url": "https://www.mit.edu/",
+      "domain": "mit.edu",
+      "brand": "MIT",
+      "aliases": ["Massachusetts Institute of Technology"],
+      "project": {
+        "description": "MIT, the Massachusetts Institute of Technology, in Cambridge, Massachusetts: education, research and innovation.",
+        "category": "university",
+        "location": "Cambridge, Massachusetts",
+        "competitors": [
+          {"name": "Stanford University", "domain": "stanford.edu"},
+          {"name": "Harvard University", "domain": "harvard.edu"},
+          {"name": "Caltech", "domain": "caltech.edu"}
+        ]
+      },
+      "location": {"place": "Cambridge", "source": "https://www.mit.edu/about/", "read_copy": "2026-12-10", "quote": "Cambridge, MA USA"},
+      "offerings": [
+        {"name": "Education", "keywords": ["education", "academic", "admissions", "degree"]},
+        {"name": "Research", "keywords": ["research"]}
+      ],
+      "facts": [
+        {"claim": "MIT was incorporated in 1861", "source": "https://www.mit.edu/about/", "read_copy": "2026-12-10", "quote": "Incorporated 1861"},
+        {"claim": "MIT is in Cambridge, Massachusetts", "source": "https://www.mit.edu/about/", "read_copy": "2026-12-10", "quote": "Cambridge, MA USA"}
+      ],
+      "robots": {
+        "source": "https://www.mit.edu/robots.txt", "read_copy": "2026-11-06",
+        "summary": "One group, User-agent: *, disallows /afs/, /cgi-bin/, /user/, /org/, /activity/, /contrib/, /dept/, /software/, /bin/ and URLs containing /Public/. No AI crawler named. No Sitemap line.",
+        "root_allowed": {"GPTBot": true, "OAI-SearchBot": true, "ChatGPT-User": true, "Google-Extended": true, "PerplexityBot": true, "ClaudeBot": true, "CCBot": true, "Bingbot": true, "Googlebot": true},
+        "sitemap_in_robots": false
+      },
+      "questions": [
+        {"q": "In what year was MIT incorporated?", "expect_any": ["1861"]},
+        {"q": "In which city is MIT's campus?", "expect_any": ["cambridge"]}
+      ]
+    },
+    {
+      "id": "monzo",
+      "industry": "Financial services (digital bank)",
+      "url": "https://monzo.com/",
+      "domain": "monzo.com",
+      "brand": "Monzo",
+      "aliases": ["Monzo Bank"],
+      "project": {
+        "description": "Monzo is building a smart bank on your smartphone, with personal and business accounts, savings, loans and credit cards.",
+        "category": "digital bank",
+        "location": "London",
+        "competitors": [
+          {"name": "Starling Bank", "domain": "starlingbank.com"},
+          {"name": "Revolut", "domain": "revolut.com"},
+          {"name": "Barclays", "domain": "barclays.co.uk"}
+        ]
+      },
+      "location": {"place": "London", "source": "https://monzo.com/about", "read_copy": "2026-12-17", "quote": "We're a fast-growing team based in London."},
+      "offerings": [
+        {"name": "Personal account", "keywords": ["personal account", "current account"]},
+        {"name": "Joint account", "keywords": ["joint account"]},
+        {"name": "Savings", "keywords": ["savings", "isa", "instant access"]},
+        {"name": "Loans", "keywords": ["loan"]},
+        {"name": "Business accounts", "keywords": ["business account", "business banking"]},
+        {"name": "Credit cards", "keywords": ["credit card"]},
+        {"name": "Pensions", "keywords": ["pension"]}
+      ],
+      "facts": [
+        {"claim": "Monzo's team is based in London", "source": "https://monzo.com/about", "read_copy": "2026-12-17", "quote": "We're a fast-growing team based in London."},
+        {"claim": "More than 16 million personal and business customers", "source": "https://monzo.com/about", "read_copy": "2026-12-17",
+         "quote": "Now more than 16 million personal and business customers trust Monzo with their banking."}
+      ],
+      "robots": {
+        "source": "https://monzo.com/robots.txt", "read_copy": "2026-12-17",
+        "summary": "One group, User-agent: *, disallows deeplinks, staging referral, blog author, documentation, install, legal file, payment redirect and referral paths. No AI crawler named. Has a Sitemap line.",
+        "root_allowed": {"GPTBot": true, "OAI-SearchBot": true, "ChatGPT-User": true, "Google-Extended": true, "PerplexityBot": true, "ClaudeBot": true, "CCBot": true, "Bingbot": true, "Googlebot": true},
+        "sitemap_in_robots": true
+      },
+      "questions": [
+        {"q": "In which city is Monzo's team based?", "expect_any": ["london"]},
+        {"q": "Name some savings products Monzo offers.", "expect_any": ["isa", "instant access", "fixed rate", "savings pot", "pots"]}
+      ]
+    },
+    {
+      "id": "dishoom",
+      "industry": "Hospitality (restaurants)",
+      "url": "https://www.dishoom.com/",
+      "domain": "dishoom.com",
+      "brand": "Dishoom",
+      "aliases": [],
+      "project": {
+        "description": "Dishoom restaurants, inspired by the Irani cafés of Bombay, in London, Birmingham, Edinburgh, Glasgow, Leeds and Manchester.",
+        "category": "restaurant",
+        "location": "London",
+        "competitors": [
+          {"name": "Hoppers", "domain": "hopperslondon.com"},
+          {"name": "Gymkhana", "domain": "gymkhanalondon.com"},
+          {"name": "Mowgli", "domain": "mowglistreetfood.com"}
+        ]
+      },
+      "location": {"place": "London", "source": "https://www.dishoom.com/locations", "read_copy": "2026-12-17 (live)",
+                   "quote": "Dishoom Covent Garden, Dishoom Shoreditch, Dishoom King's Cross, Dishoom Carnaby, Dishoom Kensington, Dishoom Canary Wharf, Dishoom Battersea, Dishoom Borough (London); Dishoom Birmingham, Edinburgh, Glasgow, Leeds, Manchester"},
+      "offerings": [
+        {"name": "Restaurants outside London", "keywords": ["edinburgh", "manchester", "birmingham", "glasgow", "leeds"]},
+        {"name": "London restaurants", "keywords": ["covent garden", "shoreditch", "king's cross", "carnaby", "kensington", "canary wharf", "battersea", "borough"]}
+      ],
+      "facts": [
+        {"claim": "Dishoom has 13 restaurants listed on its locations page", "source": "https://www.dishoom.com/locations", "read_copy": "2026-12-17 (live)",
+         "quote": "Leeds, Borough, Battersea, Canary Wharf, Carnaby, Covent Garden, Kensington, King's Cross, Shoreditch, Birmingham, Edinburgh, Glasgow, Manchester"},
+        {"claim": "Each Dishoom is rooted in Bombay history or culture", "source": "https://www.dishoom.com/locations", "read_copy": "2026-12-17 (live)",
+         "quote": "Every Dishoom begins with a story, a founding myth, deeply rooted in Bombay history or culture."}
+      ],
+      "robots": {
+        "source": "https://www.dishoom.com/robots.txt", "read_copy": "2026-12-17 (live)",
+        "summary": "freddyAibot allowed everywhere; all other crawlers kept out of about 70 paths (gifting, policies, glossary, some journal and shop pages, test pages). No standard AI crawler named. Has a Sitemap line.",
+        "root_allowed": {"GPTBot": true, "OAI-SearchBot": true, "ChatGPT-User": true, "Google-Extended": true, "PerplexityBot": true, "ClaudeBot": true, "CCBot": true, "Bingbot": true, "Googlebot": true},
+        "sitemap_in_robots": true
+      },
+      "questions": [
+        {"q": "Name cities outside London where Dishoom has restaurants.", "expect_any": ["edinburgh", "manchester", "birmingham", "glasgow", "leeds"]},
+        {"q": "Which city's cafés and culture inspired the Dishoom restaurants?", "expect_any": ["bombay", "mumbai"]}
+      ]
+    },
+    {
+      "id": "allbirds",
+      "industry": "Retail (footwear and apparel)",
+      "url": "https://www.allbirds.com/",
+      "domain": "allbirds.com",
+      "brand": "Allbirds",
+      "aliases": [],
+      "project": {
+        "description": "Allbirds makes comfortable shoes with natural materials like merino wool, eucalyptus tree fiber and sugar cane, plus apparel and socks.",
+        "category": "shoes",
+        "location": null,
+        "competitors": [
+          {"name": "Nike", "domain": "nike.com"},
+          {"name": "Veja", "domain": "veja-store.com"},
+          {"name": "On", "domain": "on.com"}
+        ]
+      },
+      "location": null,
+      "offerings": [
+        {"name": "Shoes", "keywords": ["shoes", "sneakers", "runners"]},
+        {"name": "Apparel", "keywords": ["apparel"]},
+        {"name": "Socks", "keywords": ["socks"]},
+        {"name": "Natural materials", "keywords": ["merino", "eucalyptus", "sugar cane", "sugarcane"]}
+      ],
+      "facts": [
+        {"claim": "Allbirds shoes use natural materials like merino wool, eucalyptus tree fiber and sugar cane", "source": "https://www.allbirds.com/pages/stores", "read_copy": "2026-12-17 (live)",
+         "quote": "The world's most comfortable shoes, made with natural materials like merino wool, eucalyptus tree fiber, and sugar cane"}
+      ],
+      "robots": {
+        "source": "https://www.allbirds.com/robots.txt", "read_copy": "2026-12-16",
+        "summary": "User-agent: * allows / with many path rules (admin, cart, checkout, orders, account, services); adsbot-google group. No AI crawler named, no whole-site block. Has a Sitemap line.",
+        "root_allowed": {"GPTBot": true, "OAI-SearchBot": true, "ChatGPT-User": true, "Google-Extended": true, "PerplexityBot": true, "ClaudeBot": true, "CCBot": true, "Bingbot": true, "Googlebot": true},
+        "sitemap_in_robots": true
+      },
+      "questions": [
+        {"q": "What natural materials does Allbirds use to make its shoes?", "expect_any": ["merino", "eucalyptus", "sugar cane", "sugarcane"]}
+      ]
+    },
+    {
+      "id": "lrb",
+      "industry": "Media and publishing (magazine)",
+      "url": "https://www.lrb.co.uk/",
+      "domain": "lrb.co.uk",
+      "brand": "London Review of Books",
+      "aliases": ["LRB"],
+      "project": {
+        "description": "The London Review of Books, a magazine of culture and ideas published twice a month, with the London Review Bookshop and podcasts.",
+        "category": "literary magazine",
+        "location": "London",
+        "competitors": [
+          {"name": "The New York Review of Books", "domain": "nybooks.com"},
+          {"name": "The Times Literary Supplement", "domain": "the-tls.com"},
+          {"name": "The Spectator", "domain": "spectator.co.uk"}
+        ]
+      },
+      "location": {"place": "London", "source": "https://www.lrb.co.uk/about", "read_copy": "2026-12-17", "quote": "28 Little Russell Street, London WC1A 2HN, UK."},
+      "offerings": [
+        {"name": "Magazine", "keywords": ["magazine", "issue", "essays"]},
+        {"name": "Bookshop", "keywords": ["bookshop"]},
+        {"name": "Podcasts", "keywords": ["podcast"]}
+      ],
+      "facts": [
+        {"claim": "The LRB was founded in 1979", "source": "https://www.lrb.co.uk/about", "read_copy": "2026-12-17", "quote": "was founded in 1979"},
+        {"claim": "The LRB is published twice a month", "source": "https://www.lrb.co.uk/about", "read_copy": "2026-12-17", "quote": "Published twice a month"}
+      ],
+      "robots": {
+        "source": "https://www.lrb.co.uk/robots.txt", "read_copy": "2026-12-17 (live)",
+        "summary": "CCBot, YouBot and Diffbot blocked from the whole site. GPTBot, OAI-SearchBot, ChatGPT-User, Google-Extended, ClaudeBot, PerplexityBot and others named with path-only blocks. User-agent: * disallows /Media/ and /search-results only. No Sitemap line.",
+        "root_allowed": {"GPTBot": true, "OAI-SearchBot": true, "ChatGPT-User": true, "Google-Extended": true, "PerplexityBot": true, "ClaudeBot": true, "CCBot": false, "Bingbot": true, "Googlebot": true},
+        "sitemap_in_robots": false
+      },
+      "questions": [
+        {"q": "In what year was the London Review of Books founded?", "expect_any": ["1979"]},
+        {"q": "How often is the London Review of Books published?", "expect_any": ["twice a month", "fortnight", "every two weeks", "24 issues", "twice monthly"]}
+      ]
+    }
+  ]
+}

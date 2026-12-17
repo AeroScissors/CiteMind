@@ -93,6 +93,9 @@ def compute_run_metrics(db: Session, run_id: int) -> list[MetricSnapshot]:
     mentions = db.scalars(select(BrandMention).where(BrandMention.response_id.in_(resp_ids))).all() if resp_ids else []
     cites = db.scalars(select(Citation).where(Citation.response_id.in_(resp_ids))).all() if resp_ids else []
     is_mock = any(r.is_mock for r in responses)
+    kinds = {"simulated" if r.is_mock else ("model_only" if r.result_source == "model_only" else "observed")
+             for r in responses}
+    origin = (kinds.pop() if len(kinds) == 1 else "mixed") if kinds else None
 
     by_provider: dict[str | None, list[AIResponse]] = defaultdict(list)
     for r in responses:
@@ -117,7 +120,8 @@ def compute_run_metrics(db: Session, run_id: int) -> list[MetricSnapshot]:
                 lo, hi = wilson_interval(num, den)
         snaps.append(MetricSnapshot(run_id=run_id, project_id=project.id, metric=metric, provider=provider,
                                     brand_id=brand_id, value=value, numerator=num, denominator=den,
-                                    ci_low=lo, ci_high=hi, is_mock=is_mock, details=details or {}))
+                                    ci_low=lo, ci_high=hi, is_mock=is_mock,
+                                    details={**(details or {}), **({"data_origin": origin} if origin else {})}))
 
     for provider, rs in by_provider.items():
         n = len(rs)

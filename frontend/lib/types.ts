@@ -44,6 +44,8 @@ export interface Run {
   usage: Record<string, number | boolean | string>;
   providers: string[];
   uses_mock: boolean;
+  /** Where the run's stored answers came from (planned providers until answers exist). */
+  answers_origin?: "simulated" | "model_only" | "observed" | "mixed" | "none" | null;
   error: string | null;
   experiment_id: number | null;
   created_at: string;
@@ -189,7 +191,7 @@ export interface AIResponse {
   from_cache: boolean;
   error: string | null;
   injection_flags: string[];
-  data_origin?: "observed" | "simulated";
+  data_origin?: "observed" | "simulated" | "model_only";
   created_at: string;
   mentions: Mention[];
   citations: Citation[];

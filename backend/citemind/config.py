@@ -55,6 +55,11 @@ class Settings(BaseSettings):
     openai_model: str = "gpt-6.3-astra"
     gemini_model: str = "gemini-3.8-flash"
     perplexity_model: str = "perplexity/sonar"
+    # "nvidia_chat" in CITEMIND_PROVIDERS asks an NVIDIA NIM chat model the
+    # benchmark questions with no web search. Its answers are real model
+    # output labelled model_only, never observed AI search data. Defaults to
+    # NVIDIA_MODEL.
+    nvidia_answer_model: str | None = None
     provider_timeout_seconds: float = 60.0
     provider_requests_per_minute: int = 30
     cache_ttl_hours: int = 24

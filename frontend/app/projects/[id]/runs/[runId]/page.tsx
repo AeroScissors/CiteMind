@@ -2,7 +2,7 @@
 import { CheckCircle2, Circle, CircleDashed, Loader2, Pause, RotateCcw, XCircle } from "lucide-react";
 import Link from "next/link";
 import { use, useEffect, useMemo, useRef, useState } from "react";
-import { MockNotice, PageHeader, StatusBadge } from "@/components/common/notices";
+import { AnswersNotice, PageHeader, StatusBadge, runOrigins } from "@/components/common/notices";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -148,7 +148,7 @@ export default function RunPage({ params }: { params: Promise<{ id: string; runI
           </>
         }
       />
-      <MockNotice show={current.uses_mock} />
+      <AnswersNotice origin={current.answers_origin ?? (current.uses_mock ? "simulated" : null)} origins={runOrigins(current)} />
       {actionError ? <ErrorBox error={actionError} /> : null}
       {current.error ? <ErrorBox error={`Run stopped: ${current.error}`} /> : null}
       {current.usage?.budget_exhausted ? (

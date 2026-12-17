@@ -1,4 +1,4 @@
-import { FlaskConical, Info, Sparkles } from "lucide-react";
+import { Bot, FlaskConical, Info, Sparkles } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 
 export function MockNotice({ show = true }: { show?: boolean }) {
@@ -15,6 +15,58 @@ export function MockNotice({ show = true }: { show?: boolean }) {
   );
 }
 
+export function ModelOnlyNotice({ show = true }: { show?: boolean }) {
+  if (!show) return null;
+  return (
+    <div role="note" className="flex items-start gap-2 rounded-md border border-accent/40 bg-accent-soft p-3 text-xs text-accent">
+      <Bot className="mt-0.5 size-4 shrink-0" />
+      <p>
+        <strong>Real model, no web search.</strong> These answers come from a real NVIDIA language model answering from what it
+        learned in training, with no web access. They are genuine model output but not AI search results: no sources were
+        retrieved, and any link in them is the model&apos;s own recollection and may not exist. Add an OpenAI, Gemini or
+        Perplexity key to collect observed AI search answers.
+      </p>
+    </div>
+  );
+}
+
+/** Kinds of answers a run actually stored, from its usage record. */
+export function runOrigins(run?: { usage?: Record<string, unknown> } | null): string[] | undefined {
+  const by = run?.usage?.answers_by_origin;
+  if (!by || typeof by !== "object") return undefined;
+  return Object.entries(by as Record<string, number>)
+    .filter(([, n]) => Number(n) > 0)
+    .map(([k]) => k);
+}
+
+/** One notice for a run's answers, chosen by where the stored answers came from. */
+export function AnswersNotice({ origin, origins }: { origin?: string | null; origins?: string[] }) {
+  const kinds = new Set(origins ?? (origin === "mixed" ? [] : origin ? [origin] : []));
+  if (origin === "none") {
+    return (
+      <div role="note" className="flex items-start gap-2 rounded-md border border-danger/40 bg-danger/10 p-3 text-xs text-danger">
+        <Info className="mt-0.5 size-4 shrink-0" />
+        <p>
+          <strong>No answers were collected.</strong> Every AI provider request in this run failed, so it holds no visibility
+          data. The run&apos;s events list the errors.
+        </p>
+      </div>
+    );
+  }
+  return (
+    <>
+      {origin === "mixed" && !origins ? (
+        <Note>
+          This run mixes answer sources. Each answer carries its own label: <strong>Observed</strong> (real AI search API),{" "}
+          <strong>Model only</strong> (real model, no web search) or <strong>Simulated</strong> (mock provider).
+        </Note>
+      ) : null}
+      <MockNotice show={kinds.has("simulated")} />
+      <ModelOnlyNotice show={kinds.has("model_only")} />
+    </>
+  );
+}
+
 export function MockBadge({ show }: { show: boolean }) {
   return show ? (
     <Badge tone="warning" title="Simulated by the mock provider, not observed from a real AI search engine">
@@ -26,6 +78,9 @@ export function MockBadge({ show }: { show: boolean }) {
 const ORIGIN: Record<string, { label: string; tone: "success" | "warning" | "accent"; title: string }> = {
   observed: { label: "Observed", tone: "success", title: "Returned by a real provider API" },
   simulated: { label: "Simulated", tone: "warning", title: "Produced by the mock provider" },
+  model_only: { label: "Model only", tone: "accent", title: "A real language model answering without web search: genuine output, not AI search data" },
+  mixed: { label: "Mixed sources", tone: "accent", title: "Answers from more than one kind of source; each answer is labelled" },
+  none: { label: "No answers", tone: "warning", title: "Every AI provider request in this run failed" },
   model_analysis: { label: "Model analysis", tone: "accent", title: "A language model's reading of the evidence, not search data" },
   model_analysis_mock: { label: "Mock analysis", tone: "warning", title: "Produced by the mock analysis model" },
 };

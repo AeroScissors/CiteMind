@@ -372,7 +372,16 @@ def step_ai_search(ctx: StepContext) -> dict[str, Any]:
         ctx.run.usage = u
         ctx.db.commit()
         ctx.emit("budget", f"Stopped querying providers: {stopped}", level="warning")
-    return {"calls": calls, "cached": cached_n, "errors": errors, "skipped_providers": skipped,
+    # Record where the stored answers actually came from, so a run whose real
+    # provider failed every request is not labelled as holding observed data.
+    origins: Counter[str] = Counter()
+    for r in ctx.db.scalars(select(AIResponse).where(AIResponse.run_id == ctx.run.id, AIResponse.error.is_(None))):
+        origins["simulated" if r.is_mock else "model_only" if r.result_source == "model_only" else "observed"] += 1
+    u = ctx.usage()
+    u["answers_by_origin"] = dict(origins)
+    ctx.run.usage = u
+    ctx.db.commit()
+    return {"calls": calls, "answers_by_origin": dict(origins), "cached": cached_n, "errors": errors, "skipped_providers": skipped,
             "providers": [p.id for p in providers], "stopped": stopped}
 
 
