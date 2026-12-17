@@ -1,0 +1,58 @@
+name: NVIDIA smoke test
+
+# Manual only. Makes a few real requests to NVIDIA NIM with the repository
+# secret NVIDIA_API_KEY: authentication, model availability, inference,
+# streaming and schema-validated JSON output. The key is passed only to the
+# step that needs it and is never printed or saved.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nvidia-smoke-test
+  cancel-in-progress: false
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: backend/pyproject.toml
+      - name: Install backend
+        run: pip install -e ".[dev]"
+      - name: Mocked NVIDIA client tests (no network, no key)
+        run: >-
+          python -m pytest tests/test_llm.py -p no:warnings -o addopts="" -q -k "not workflow and not budget and not bad_key and not mock_analysis"
+      - name: Live NVIDIA NIM checks
+        env:
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
+          NVIDIA_MODEL: nvidia/nemotron-3.5-lightning-30b-a3b
+        run: |
+          python -m citemind.llm.smoke --json-out "$RUNNER_TEMP/nvidia-smoke.json"
+      - name: Summary
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/nvidia-smoke.json" ]; then
+            python - "$RUNNER_TEMP/nvidia-smoke.json" >> "$GITHUB_STEP_SUMMARY" <<'PY'
+          import json, sys
+          d = json.load(open(sys.argv[1]))
+          print(f"### NVIDIA NIM smoke test: {d['meta']['model']}")
+          print("| Check | Result | ms | Detail |")
+          print("|---|---|---|---|")
+          for r in d["results"]:
+              res = "pass" if r["passed"] else ("fail" if r["required"] else "warning")
+              print(f"| {r['check']} | {res} | {r['ms']} | {r['detail'].replace('|', '/')} |")
+          PY
+          fi
