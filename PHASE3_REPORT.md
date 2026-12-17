@@ -226,6 +226,7 @@ this. Ultra 550B was not retested (it timed out in Phase 2).
 | Live holdout run with browser QA on real data | 50132855691 | `8ba9898` | passed, 96 answers, 0 errors |
 | Live Lightning vs Super benchmark with tool probe | 50132955132 | `8ba9898` | passed |
 | CI after post-hoc fixes | 50142610687 | `bf95098` | passed |
+| CI on the final commit (this report) | 50146509891 | `c35a611` | passed |
 | Live tuning run, 2 rounds, with browser QA on real data | 50142671971 | `bf95098` | passed, 30 answers, 0 errors |
 
 Locally at the final commit: 177 backend tests pass, `ruff` clean, `tsc` and
