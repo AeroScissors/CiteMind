@@ -81,7 +81,7 @@ function RecCard({ r, projectId, onChanged }: { r: Recommendation; projectId: st
         <div className="flex flex-wrap items-center gap-2">
           <CardTitle className="text-base">{r.title}</CardTitle>
           <StatusBadge status={r.status} />
-          <Badge>{r.strategy_label}</Badge>
+          <Badge className="h-auto max-w-full whitespace-normal rounded-md text-left">{r.strategy_label}</Badge>
           <Badge tone="accent">priority {Math.round(r.priority * 100)}</Badge>
         </div>
         <CardDescription className="text-sm">{r.rationale}</CardDescription>
