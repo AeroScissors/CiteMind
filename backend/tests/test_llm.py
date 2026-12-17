@@ -422,3 +422,102 @@ def test_smoke_script_without_key(monkeypatch, capsys):
     from citemind.llm import smoke
     reset_settings_cache()
     assert smoke.main([]) == 2 and "NVIDIA_API_KEY is not set" in capsys.readouterr().out
+
+
+# ----------------------------------------------------------------- streaming details
+@respx.mock
+def test_stream_retries_before_first_token_and_drops_unsupported_stream_options():
+    sse = "".join(f"data: {json.dumps({'choices': [{'delta': {'content': w}}]})}\n\n" for w in ("a", "b")) \
+        + "data: [DONE]\n\n"
+    route = respx.post(f"{BASE}/chat/completions").mock(side_effect=[
+        httpx.Response(400, json={"detail": "stream_options is not supported"}),
+        httpx.Response(503, json={"detail": "busy"}),
+        httpx.Response(200, content=sse.encode(), headers={"content-type": "text/event-stream"})])
+    out = list(client(max_retries=2).stream([{"role": "user", "content": "x"}]))
+    bodies = [json.loads(c.request.content) for c in route.calls]
+    assert bodies[0]["stream_options"] == {"include_usage": True} and "stream_options" not in bodies[2]
+    done = out[-1]
+    assert "".join(o.get("content", "") for o in out) == "ab"
+    assert done["chunks"] == 2 and done["attempts"] == 2 and done["first_token_ms"] is not None
+
+
+@respx.mock
+def test_stream_errors_are_classified():
+    respx.post(f"{BASE}/chat/completions").mock(return_value=httpx.Response(401, json={"detail": f"bad {KEY}"}))
+    with pytest.raises(LLMError) as e:
+        list(client().stream([{"role": "user", "content": "x"}]))
+    assert e.value.kind == "auth" and KEY not in str(e.value)
+
+
+# ----------------------------------------------------------------- live test script, against a fake endpoint
+class GoodNim:
+    """A well-behaved fake endpoint: grounded answers, a real 401 for an
+    unknown key, a 404 for an unknown model, timeouts and streaming. Used to
+    check the live test script's own logic; the real run is in Actions."""
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        import re as _re
+
+        if request.headers.get("authorization") != f"Bearer {KEY}":
+            return httpx.Response(401, json={"detail": "Authentication failed"})
+        if (request.extensions.get("timeout") or {}).get("read", 99) < 0.01:
+            raise httpx.ReadTimeout("timed out", request=request)
+        body = json.loads(request.content)
+        if body["model"] != DEFAULT_MODEL:
+            return httpx.Response(404, json={"detail": "Function not found for account"})
+        if body.get("stream"):
+            words = ["A tune-up checks the brakes, gears, chain, tyres and bearings."] * 3
+            sse = "".join(f"data: {json.dumps({'choices': [{'delta': {'content': w + ' '}}]})}\n\n" for w in words)
+            sse += f"data: {json.dumps({'choices': [], 'usage': {'total_tokens': 50}})}\n\ndata: [DONE]\n\n"
+            return httpx.Response(200, content=sse.encode(), headers={"content-type": "text/event-stream"})
+        system, user = body["messages"][0]["content"], body["messages"][-1]["content"]
+        if body.get("tools"):
+            if not any(m["role"] == "tool" for m in body["messages"]):
+                calls = [{"id": "t1", "type": "function", "function": {"name": "get_metrics", "arguments": "{}"}}]
+                return httpx.Response(200, json=completion("", message={"tool_calls": calls}, finish_reason="tool_calls"))
+            out = {"focus_strategies": [FIRST], "next_run": "monitor", "reason": "Metrics show low coverage."}
+        elif '"EntitiesOut"' in system:
+            m = _re.search(r"url: (\S+)\ntitle: [^\n]*\n(.+?)(?:\n|$)", user)
+            quote = " ".join(m.group(2).split()[:6]) if m else ""
+            out = {"business_name": "Northwind Cycle Works", "facts": [{"value": "x", "quote": quote,
+                                                                        "url": m.group(1) if m else ""}]}
+        elif '"QueriesOut"' in system:
+            out = {"queries": [{"text": "Who fixes bike punctures near Lakeside?", "intent": "local"}]}
+        elif '"GapsOut"' in system:
+            ids = [int(i) for i in _re.findall(r'"prompt_id": (\d+)', user)][:1]
+            out = {"gaps": [{"topic": "Prices", "why": "No prices page", "prompt_ids": ids, "suggestion": "faq"}]}
+        elif '"CitationsOut"' in system:
+            d = _re.search(r'"domain": "([^"]+)"', user)
+            out = {"summary": "Directories are cited.", "sources": [
+                {"domain": d.group(1), "role": "directory", "observation": "Cited often."}] if d else []}
+        elif '"ReportOut"' in system:
+            out = {"summary": "The answers come from a mock provider.", "priorities": [], "caveats": []}
+        else:
+            out = {"focus_strategies": [], "next_run": "none", "reason": "fallback"}
+        return httpx.Response(200, json=completion(json.dumps(out)))
+
+
+def test_live_script_logic_against_a_fake_endpoint(db, nvidia_env, capsys, tmp_path):
+    from citemind.llm import live
+
+    with respx.mock(assert_all_called=False) as mock:
+        mock.route(host="127.0.0.1").pass_through()
+        mock.post(f"{BASE}/chat/completions").mock(side_effect=GoodNim())
+        code = live.main(["--json-out", str(tmp_path / "live.json")])
+    out = capsys.readouterr().out
+    res = {r["check"]: r for r in json.loads((tmp_path / "live.json").read_text())["results"]}
+    assert code == 0, out
+    for name in ("pipeline_run", "real_model_used", "structured_outputs", "citation_accuracy", "data_origin_labels",
+                 "usage_tracking", "run_event_stream", "cache_reuse", "error_rejected_key", "error_unknown_model",
+                 "error_timeout", "streaming_live", "streaming_incremental", "streaming_usage", "key_not_exposed"):
+        assert res[name]["passed"], (name, res[name]["detail"])
+    assert KEY not in out
+
+
+def test_live_script_refuses_paid_answer_providers(monkeypatch, nvidia_env, capsys):
+    from citemind.llm import live
+
+    monkeypatch.setenv("CITEMIND_PROVIDERS", "openai")
+    reset_settings_cache()
+    assert live.main([]) == 2
+    assert "CITEMIND_PROVIDERS must be mock" in capsys.readouterr().out

@@ -264,39 +264,75 @@ class NvidiaChat:
     def stream(self, messages: list[dict[str, Any]], *, max_tokens: int = 2048, temperature: float = 0.2,
                thinking: bool = False) -> Iterator[dict[str, Any]]:
         """Yield ``{"content": str}`` / ``{"reasoning": str}`` deltas, then a
-        final ``{"done": True, "usage": {...}, "latency_ms": int}``."""
+        final ``{"done": True, "usage": {...}, "latency_ms": int,
+        "first_token_ms": int | None, "chunks": int, "attempts": int}``.
+
+        Retries (with backoff) only before the first delta arrives, so text
+        already yielded is never repeated. Usage is requested with
+        ``stream_options.include_usage``; if the server rejects that field the
+        request is sent again without it."""
         body = self._body(messages, max_tokens=max_tokens, temperature=temperature, json_object=False,
                           thinking=thinking, tools=None, tool_choice=None, seed=None, stream=True)
+        body["stream_options"] = {"include_usage": True}
         t0 = time.monotonic()
-        self._limiter.wait()
         usage: dict[str, Any] = {}
-        with self._sem, self._client.stream("POST", f"{self.base_url}/chat/completions", headers=self._headers(),
-                                            json=body) as resp:
-            if resp.status_code != 200:
-                resp.read()
-                kind = {401: "auth", 403: "auth", 404: "model_unavailable", 429: "rate_limited"}.get(
-                    resp.status_code, "http")
-                raise LLMError(f"NVIDIA returned HTTP {resp.status_code}: {_error_detail(resp)}",
-                               status=resp.status_code, retryable=resp.status_code in RETRYABLE_STATUS, kind=kind)
-            for line in resp.iter_lines():
-                if not line.startswith("data:"):
+        first: int | None = None
+        chunks = 0
+        attempt = 0
+        while True:
+            attempt += 1
+            self._limiter.wait()
+            try:
+                with self._sem, self._client.stream("POST", f"{self.base_url}/chat/completions",
+                                                    headers=self._headers(), json=body) as resp:
+                    if resp.status_code != 200:
+                        resp.read()
+                        detail = _error_detail(resp)
+                        if (resp.status_code in (400, 422) and "stream_options" in body
+                                and "stream_options" in detail.lower()):
+                            body.pop("stream_options")
+                            attempt -= 1
+                            continue
+                        if resp.status_code in RETRYABLE_STATUS and attempt <= self.max_retries:
+                            self._sleep(self._backoff(attempt, resp))
+                            continue
+                        kind = {401: "auth", 403: "auth", 404: "model_unavailable", 429: "rate_limited"}.get(
+                            resp.status_code, "http")
+                        raise LLMError(f"NVIDIA returned HTTP {resp.status_code}: {detail}",
+                                       status=resp.status_code, retryable=resp.status_code in RETRYABLE_STATUS,
+                                       kind=kind)
+                    for line in resp.iter_lines():
+                        if not line.startswith("data:"):
+                            continue
+                        payload = line[5:].strip()
+                        if payload == "[DONE]":
+                            break
+                        try:
+                            chunk = json.loads(payload)
+                        except ValueError:
+                            continue
+                        if chunk.get("usage"):
+                            usage = chunk["usage"]
+                        for ch in chunk.get("choices") or []:
+                            delta = ch.get("delta") or {}
+                            text = delta.get("reasoning_content") or delta.get("reasoning")
+                            if text:
+                                yield {"reasoning": text}
+                            if delta.get("content"):
+                                if first is None:
+                                    first = int((time.monotonic() - t0) * 1000)
+                                chunks += 1
+                                yield {"content": delta["content"]}
+                break
+            except (httpx.TimeoutException, httpx.TransportError) as exc:
+                if first is None and attempt <= self.max_retries:
+                    self._sleep(self._backoff(attempt, None))
                     continue
-                payload = line[5:].strip()
-                if payload == "[DONE]":
-                    break
-                try:
-                    chunk = json.loads(payload)
-                except ValueError:
-                    continue
-                if chunk.get("usage"):
-                    usage = chunk["usage"]
-                for ch in chunk.get("choices") or []:
-                    delta = ch.get("delta") or {}
-                    if delta.get("reasoning_content") or delta.get("reasoning"):
-                        yield {"reasoning": delta.get("reasoning_content") or delta.get("reasoning")}
-                    if delta.get("content"):
-                        yield {"content": delta["content"]}
-        yield {"done": True, "usage": usage, "latency_ms": int((time.monotonic() - t0) * 1000)}
+                kind = "timeout" if isinstance(exc, httpx.TimeoutException) else "network"
+                raise LLMError(f"NVIDIA stream failed after {attempt} attempt(s): {type(exc).__name__}",
+                               retryable=True, kind=kind) from None
+        yield {"done": True, "usage": usage, "latency_ms": int((time.monotonic() - t0) * 1000),
+               "first_token_ms": first, "chunks": chunks, "attempts": attempt}
 
     def list_models(self) -> list[str] | None:
         """Model ids from ``GET /models``, or None if the endpoint is absent."""

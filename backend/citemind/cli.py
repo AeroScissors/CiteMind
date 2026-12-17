@@ -37,11 +37,28 @@ def cmd_demo_site(a: argparse.Namespace) -> None:
     srv.serve_forever()
 
 
+def make_demo_project(db, url: str, *, name: str = "Demo: Northwind Cycle Works (fictional)") -> int:
+    """Create the clearly labelled demo project for the fictional demo site."""
+    from urllib.parse import urlsplit
+
+    from .models import Project
+
+    url = url.rstrip("/") + "/"
+    host = urlsplit(url).hostname or ""
+    p = Project(name=name, website_url=url,
+                business_description="DEMO DATA. A fictional bicycle repair shop used to show CiteMind end to end.",
+                authorised_domains=[host],
+                settings={"brand_name": "Northwind Cycle Works", "category": "bike repair shop", "location": "Lakeside",
+                          "demo": True, "competitors": [{"name": "Spoke & Chain", "domain": "spokechain.example"},
+                                                        {"name": "Lakeside Bikes", "domain": None}]})
+    db.add(p)
+    db.commit()
+    return p.id
+
+
 def cmd_demo(a: argparse.Namespace) -> None:
     """Create the clearly labelled demo project (fictional business, mock
     provider) and run one audit synchronously."""
-    from urllib.parse import urlsplit
-
     from .config import get_settings
     from .db import SessionLocal
     from .models import Project
@@ -50,21 +67,17 @@ def cmd_demo(a: argparse.Namespace) -> None:
     settings = get_settings()
     if settings.provider_list != ["mock"] and not a.allow_real:
         sys.exit("CITEMIND_PROVIDERS includes real providers; pass --allow-real to spend real API calls on the demo")
-    url = a.url.rstrip("/") + "/"
-    host = urlsplit(url).hostname or ""
     with SessionLocal() as db:
-        p = Project(name="Demo: Northwind Cycle Works (fictional)", website_url=url,
-                    business_description="DEMO DATA. A fictional bicycle repair shop used to show CiteMind end to end.",
-                    authorised_domains=[host],
-                    settings={"brand_name": "Northwind Cycle Works", "category": "bike repair shop", "location": "Lakeside",
-                              "demo": True, "competitors": [{"name": "Spoke & Chain", "domain": "spokechain.example"},
-                                                            {"name": "Lakeside Bikes", "domain": None}]})
-        db.add(p)
-        db.commit()
-        run = engine.create_run(db, p, "audit")
-        pid, rid = p.id, run.id
+        pid = make_demo_project(db, a.url)
+        run = engine.create_run(db, db.get(Project, pid), "audit")
+        rid = run.id
     status = engine.execute_run(rid)
     print(f"demo project {pid}, run {rid}: {status}")
+
+
+def cmd_nvidia_live(a: argparse.Namespace) -> None:
+    from .llm.live import main as live_main
+    raise SystemExit(live_main(["--json-out", a.json_out] if a.json_out else []))
 
 
 def cmd_nvidia_smoke(a: argparse.Namespace) -> None:
@@ -89,6 +102,9 @@ def main(argv: list[str] | None = None) -> None:
     n = sub.add_parser("nvidia-smoke", help="live check of the NVIDIA NIM key and model (makes real requests)")
     n.add_argument("--json-out", default=None)
     n.set_defaults(fn=cmd_nvidia_smoke)
+    lv = sub.add_parser("nvidia-live", help="live test of the full pipeline with NVIDIA NIM (makes real requests)")
+    lv.add_argument("--json-out", default=None)
+    lv.set_defaults(fn=cmd_nvidia_live)
     a = ap.parse_args(argv)
     a.fn(a)
 
