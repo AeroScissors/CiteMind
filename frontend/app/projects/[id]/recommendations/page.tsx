@@ -91,8 +91,8 @@ function RecCard({ r, projectId, onChanged }: { r: Recommendation; projectId: st
           </p>
         ) : null}
       </CardHeader>
-      <CardContent className="grid gap-3">
-        <Tabs defaultValue="change">
+      <CardContent className="grid grid-cols-[minmax(0,1fr)] gap-3">
+        <Tabs defaultValue="change" className="min-w-0">
           <TabsList>
             <TabsTrigger value="change">Proposed change</TabsTrigger>
             <TabsTrigger value="evidence">Evidence</TabsTrigger>
@@ -164,7 +164,7 @@ export default function RecommendationsPage({ params }: { params: Promise<{ id: 
   const [status, setStatus] = useState("pending_approval");
   const { data, error, mutate } = useApi<Recommendation[]>(`/projects/${id}/recommendations${status ? `?status=${status}` : ""}`);
   return (
-    <div className="grid min-w-0 gap-4 [overflow-wrap:anywhere]">
+    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4 [overflow-wrap:anywhere]">
       <PageHeader
         title="Optimisation recommendations"
         description="Evidence-backed changes drafted from your own pages and the AI answers collected. Nothing here invents facts: gaps are marked “Needs your input”."
