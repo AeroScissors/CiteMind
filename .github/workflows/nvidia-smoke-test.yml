@@ -44,8 +44,9 @@ jobs:
       - name: Install backend
         run: pip install -e ".[dev]"
       - name: Mocked NVIDIA client tests (no network, no key)
-        run: >-
-          python -m pytest tests/test_llm.py -p no:warnings -o addopts="" -q -k "not workflow and not budget and not bad_key and not mock_analysis and not live_script"
+        env:
+          CITEMIND_SKIP_DB_TESTS: "1"
+        run: python -m pytest tests/test_llm.py -p no:warnings -o addopts="" -q
       - name: Live NVIDIA NIM checks
         env:
           NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}

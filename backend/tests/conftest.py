@@ -70,3 +70,14 @@ def make_project(db, root: str, **settings):
     db.add(p)
     db.commit()
     return p
+
+
+def pytest_collection_modifyitems(config, items):
+    """CITEMIND_SKIP_DB_TESTS=1 skips every test that needs the database, for
+    jobs that run the client tests without Postgres."""
+    if os.environ.get("CITEMIND_SKIP_DB_TESTS") != "1":
+        return
+    skip = pytest.mark.skip(reason="needs the database (CITEMIND_SKIP_DB_TESTS=1)")
+    for item in items:
+        if {"db", "engine"} & set(getattr(item, "fixturenames", ())):
+            item.add_marker(skip)
