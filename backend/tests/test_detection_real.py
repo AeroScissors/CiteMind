@@ -67,3 +67,15 @@ def test_list_labels_from_real_answers_are_not_competitors():
             "1. **Identify Your Taste:** read widely\n- **RocksDB:** an embedded store\n")
     names = {c.name for c in candidates_from_responses([(1, text), (2, text)], known_names=["SQLite"])}
     assert names == {"RocksDB"}
+
+
+def test_report_may_not_call_real_answers_mock():
+    from citemind.llm.tasks import ReportOut, ground_report
+
+    out = ReportOut(summary="Visibility is moderate.", priorities=[],
+                    caveats=["Data comes from a mock provider; metrics are synthetic.", "Prices were not checked."])
+    content, checks = ground_report(out, set(), set(), "{}", answers_simulated=False)
+    assert content["caveats"] == ["Prices were not checked."]
+    assert next(c for c in checks if c["check"] == "data_origin_described_correctly")["passed"] is False
+    content, _ = ground_report(out, set(), set(), "{}", answers_simulated=True)
+    assert len(content["caveats"]) == 2

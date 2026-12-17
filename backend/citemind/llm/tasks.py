@@ -283,7 +283,18 @@ class ReportOut(BaseModel):
 
 REPORT_TASK = ("Write a short, actionable audit report for the business owner from the observed metrics, audit "
                "findings and proposed recommendations. Refer to recommendations and findings by id. Only repeat "
-               "numbers that appear in the data. Say plainly when the data comes from a mock provider.")
+               "numbers that appear in the data. The field answers_source says where the AI answers came from: "
+               "describe it as it says. Call the data mock, simulated or synthetic only if answers_source says so.")
+
+# Where the AI answers came from, in words the report model is given (see answers_origin in the API).
+ANSWER_SOURCES = {
+    "simulated": "simulated answers from CiteMind's mock provider, not real AI output",
+    "model_only": "real answers from a language model with no web search, written from the model's own knowledge",
+    "observed": "real answers from AI search providers",
+    "mixed": "a mix of simulated and real answers",
+    "none": "no AI answers were collected",
+}
+_MOCK_WORDS = re.compile(r"\b(mock|simulat\w*|synthetic|fictional|dummy|demo data)\b", re.I)
 
 
 class PlanOut(BaseModel):
@@ -298,7 +309,8 @@ PLAN_TASK = ("Decide which improvement strategies to focus on first and what kin
              + ", ".join(STRATEGIES) + ".")
 
 
-def ground_report(out: ReportOut, rec_ids: set[int], finding_ids: set[int], allowed_numbers: str) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+def ground_report(out: ReportOut, rec_ids: set[int], finding_ids: set[int], allowed_numbers: str,
+                  answers_simulated: bool = True) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     pr = []
     for p in out.priorities:
         d = p.model_dump()
@@ -310,7 +322,16 @@ def ground_report(out: ReportOut, rec_ids: set[int], finding_ids: set[int], allo
     checks = _number_checks(text, allowed_numbers)
     hits = new_injection(text, allowed_numbers)
     checks.append({"check": "no_instruction_like_text", "passed": not hits, "detail": ", ".join(hits)})
-    return {"summary": out.summary, "priorities": pr, "caveats": out.caveats}, checks
+    caveats = list(out.caveats)
+    if not answers_simulated:
+        # Seen on every real-site audit before this check: the model called real data mock or synthetic.
+        wrong = [c for c in caveats if _MOCK_WORDS.search(c)]
+        caveats = [c for c in caveats if c not in wrong]
+        in_summary = bool(_MOCK_WORDS.search(out.summary))
+        checks.append({"check": "data_origin_described_correctly", "passed": not wrong and not in_summary,
+                       "detail": (f"{len(wrong)} caveat(s) calling real data mock or synthetic removed"
+                                  + ("; the summary does too" if in_summary else ""))})
+    return {"summary": out.summary, "priorities": pr, "caveats": caveats}, checks
 
 
 def ground_plan(out: PlanOut) -> tuple[dict[str, Any], list[dict[str, Any]]]:

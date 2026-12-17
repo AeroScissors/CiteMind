@@ -73,7 +73,9 @@ test("every validation project shows genuine model answers with the right labels
 
     await page.goto(`${base}/analysis`);
     await expect(page.getByText("Model analysis").first()).toBeVisible();
-    await expect(page.getByText("Mock analysis")).toHaveCount(0);
+    // Exact labels only: the model's own report text is checked by the backend, not here.
+    await expect(page.getByText("Mock analysis", { exact: true })).toHaveCount(0);
+    await expect(page.getByText("Mock analysis model", { exact: true })).toHaveCount(0);
 
     await page.goto(`${base}/recommendations`);
     await expect(page.getByRole("heading").first()).toBeVisible();
