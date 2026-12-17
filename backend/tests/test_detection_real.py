@@ -47,3 +47,14 @@ def test_markdown_emphasis_is_not_part_of_a_url():
 
     assert extract_text_urls("*Rust: https://foundation.rust-lang.org/*") == ["https://foundation.rust-lang.org/"]
     assert extract_text_urls("See **https://www.nhs.uk**.") == ["https://www.nhs.uk"]
+
+
+def test_analysis_outputs_seen_on_real_sites_are_normalised_not_rejected():
+    from citemind.llm.tasks import CitationsOut, EntitiesOut, GapsOut
+
+    c = CitationsOut.model_validate({"summary": "x", "sources": [{"domain": "nhs.uk", "role": "Official", "observation": "o"}]})
+    assert c.sources[0].role == "other"
+    g = GapsOut.model_validate({"gaps": [{"topic": "t", "why": "word " * 120, "suggestion": "faq"}]})
+    assert len(g.gaps[0].why) <= 400
+    e = EntitiesOut.model_validate({"business_name": ["NHS website"], "category": {"value": "health information"}})
+    assert (e.business_name, e.category) == ("NHS website", "health information")

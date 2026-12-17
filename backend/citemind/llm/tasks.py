@@ -12,7 +12,7 @@ import json
 import re
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from ..optimisation.recommender import STRATEGIES
 from ..security.injection import detect_injection, new_injection, wrap_untrusted
@@ -20,6 +20,25 @@ from ..security.injection import detect_injection, new_injection, wrap_untrusted
 SCHEMA_VERSION = "1"
 Intent = Literal["commercial", "informational", "comparison", "local", "brand"]
 _NUM = re.compile(r"\d+(?:[.,]\d+)?")
+
+
+def _clip(v: Any, n: int) -> Any:
+    """Shorten an over-long explanation instead of rejecting the whole output.
+    Only used on free-text explanation fields, never on quotes, which must
+    match the page exactly."""
+    if isinstance(v, str) and len(v) > n:
+        cut = v[: n - 1]
+        return (cut.rsplit(" ", 1)[0] if " " in cut[-40:] else cut) + "…"
+    return v
+
+
+def _first_text(v: Any) -> Any:
+    """Models sometimes return ["Acme"] or {"value": "Acme"} for a plain name."""
+    if isinstance(v, list):
+        v = next((x for x in v if isinstance(x, (str, dict))), None)
+    if isinstance(v, dict):
+        v = v.get("value") or v.get("name")
+    return v if isinstance(v, str) or v is None else str(v)
 
 
 def _norm(s: str) -> str:
@@ -39,6 +58,12 @@ class EntitiesOut(BaseModel):
     services: list[Grounded] = Field(default_factory=list, max_length=20)
     locations: list[Grounded] = Field(default_factory=list, max_length=10)
     facts: list[Grounded] = Field(default_factory=list, max_length=15)
+
+    # Seen on real sites (VALIDATION_REPORT.md): a list or object in place of a name.
+    @field_validator("business_name", "category", mode="before")
+    @classmethod
+    def _plain(cls, v: Any) -> Any:
+        return _clip(_first_text(v), 120)
 
 
 ENTITIES_TASK = ("Extract the business's name, category, services, locations and plain facts from its own web pages. "
@@ -137,6 +162,11 @@ def mock_queries(profile: dict[str, Any], n: int) -> QueriesOut:
 class Gap(BaseModel):
     topic: str = Field(max_length=160)
     why: str = Field(max_length=400)
+
+    @field_validator("why", mode="before")
+    @classmethod
+    def _short_why(cls, v: Any) -> Any:
+        return _clip(v, 400)
     prompt_ids: list[int] = Field(default_factory=list, max_length=12)
     suggestion: Literal["new_page", "expand_page", "faq", "comparison"]
     target_url: str | None = Field(default=None, max_length=500)
@@ -190,10 +220,28 @@ class SourceNote(BaseModel):
     role: SourceRole
     observation: str = Field(max_length=300)
 
+    # Real runs returned roles outside the list (for example "official" or
+    # "educational"); those become "other" rather than failing the task.
+    @field_validator("role", mode="before")
+    @classmethod
+    def _known_role(cls, v: Any) -> Any:
+        v = v.strip().lower().replace(" ", "_") if isinstance(v, str) else v
+        return v if v in SourceRole.__args__ else "other"
+
+    @field_validator("observation", mode="before")
+    @classmethod
+    def _short_obs(cls, v: Any) -> Any:
+        return _clip(v, 300)
+
 
 class CitationsOut(BaseModel):
     summary: str = Field(max_length=800)
     sources: list[SourceNote] = Field(default_factory=list, max_length=15)
+
+    @field_validator("summary", mode="before")
+    @classmethod
+    def _short_summary(cls, v: Any) -> Any:
+        return _clip(v, 800)
 
 
 CITATIONS_TASK = ("Describe which kinds of sources the observed AI answers cite for these prompts and what that means "
