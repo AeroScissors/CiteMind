@@ -5,7 +5,8 @@
  "method": "Eight public sites not used in Phase 2, each from a different industry. Every fact, robots.txt rule and location below was read by hand on the site's own page named in 'source', with a web reader independent of CiteMind's crawler, on 2026-12-17; some readings came from the reader's stored copy, dated in 'read_copy'. holdout_prompts were written by hand before any CiteMind code was changed for Phase 3 and before any holdout answer was collected. Nothing in this file may be used to tune detectors, prompts or thresholds; tuning uses ground_truth.json only.",
  "notes": {
   "competitors": "Competitor lists are a comparison set chosen by the tester, typed in as a user would at onboarding. They are not facts about the market.",
-  "ambiguity": "Each site was chosen partly because its name is easy to confuse (a common word, an acronym shared with other organisations, a place name). The 'ambiguity' line says why; it is a note for readers, not an input to CiteMind."
+  "ambiguity": "Each site was chosen partly because its name is easy to confuse (a common word, an acronym shared with other organisations, a place name). The 'ambiguity' line says why; it is a note for readers, not an input to CiteMind.",
+  "status": "holdout-1 was scored once with the code frozen at 8ba9898 (PHASE3_REPORT.md section 1). Its answers were then read to find errors, and fixes in bf95098 were made from them, so later scores on holdout-1 are post-hoc. Use a new holdout set for the next independent test."
  },
  "sites": [
   {

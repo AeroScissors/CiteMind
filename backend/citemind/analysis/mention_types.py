@@ -214,7 +214,10 @@ def _sentence_class(s: str, spans: list[tuple[int, int]], verdict: bool, seeking
     favourable = False
     for a, b in brand_pos:
         before, after = low[max(0, a - 60):a], low[b:b + 80]
-        if re.search(FAVOURABLE + r"[^.;]{0,25}\bthan\s*$", before, re.I) or re.search(r"\b(?:unlike|instead of|rather than|over)\s*$", before, re.I):
+        if re.search(FAVOURABLE + r"[^.;]{0,25}\bthan\s*$", before, re.I) or re.search(r"\b(?:instead of|rather than|over)\s*$", before, re.I) \
+                or (re.search(r"\bunlike\s*$", before, re.I) and re.search(FAVOURABLE, low, re.I)):
+            # "Unlike MySQL, SQLite runs in-process" states a difference;
+            # it ranks the other option below only with a favourable word.
             negative = "another option is ranked above it"
         elif re.search(r"^[^.;]{0,40}\b(?:is|are|'s)?\s*" + FAVOURABLE + r"\s+than\b", after, re.I):
             favourable = True

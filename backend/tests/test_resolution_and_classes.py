@@ -131,3 +131,11 @@ def test_requests_for_ways_and_superlatives_seek_a_choice():
     for q in ("Is Wise reliable?", "What is the Open University?"):
         assert not seeks_choice(q), q
     assert seeks_choice("Is Wise or Revolut cheaper?")
+
+
+def test_unlike_states_a_difference_not_a_ranking():
+    mysql = BrandRef(8, "MySQL", [], "mysql.com", ["database"])
+    t = "Unlike MySQL or PostgreSQL, which run as separate server processes, SQLite embeds the engine in the application."
+    assert _ids(t, mysql, question="Is SQLite a client-server database or an in-process library?")[8].mention_class == "descriptive"
+    t = "Unlike MySQL, SQLite is better for a small app with one user."
+    assert _ids(t, mysql, question="Which database should I use for a small app?")[8].mention_class == "negative_comparison"
