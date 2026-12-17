@@ -163,8 +163,10 @@ class AnalysisRunner:
 
         Only the tools passed in can run, arguments are JSON-parsed and passed
         as keyword arguments, and the loop stops after ``max_rounds``. If the
-        model does not support tools or never answers, every tool's output is
-        given to it at once and a structured answer is requested instead.
+        last reply is not valid JSON (or rounds run out), one more request in
+        the same conversation asks for the JSON without tools. Only if that
+        also fails, or the model does not support tools, is every tool's
+        output given to it at once and a structured answer requested.
         """
         trace: list[dict[str, Any]] = []
         if self.is_mock:
@@ -195,7 +197,10 @@ class AnalysisRunner:
                 if not r.tool_calls:
                     try:
                         return parse(schema, r.content), trace
-                    except (ValueError, ValidationError):
+                    except (ValueError, ValidationError) as exc:
+                        messages.append({"role": "assistant", "content": r.content or ""})
+                        messages.append({"role": "user", "content": f"That reply was not valid for the schema "
+                                         f"({type(exc).__name__}). Reply with only the JSON object."})
                         break
                 messages.append({"role": "assistant", "content": r.content or "",
                                  "tool_calls": [{"id": tc["id"], "type": "function",
@@ -205,6 +210,26 @@ class AnalysisRunner:
                     result, ok_call, used = _run_tool(tools, tc["name"], tc["arguments"])
                     trace.append({"tool": str(tc["name"])[:64], "arguments": used, "ok": ok_call})
                     messages.append({"role": "tool", "tool_call_id": tc["id"], "content": result})
+            else:
+                messages.append({"role": "user", "content": "No more tool calls. Reply now with only the final "
+                                                            "JSON object."})
+            # One more request in the same conversation, without tools and in
+            # JSON mode, before falling back to sending all evidence again.
+            ok, why = self.can_spend()
+            if not ok:
+                raise LLMError(why or "analysis budget reached", kind="budget")
+            try:
+                r = self.client.chat(messages, json_object=True, max_tokens=self.settings.llm_max_output_tokens,
+                                     thinking=self.settings.llm_thinking)
+                self._record("plan:final", status="ok", result=r)
+                return parse(schema, r.content), trace
+            except LLMError as exc:
+                if exc.kind in {"auth", "budget", "model_unavailable"}:
+                    self._record("plan:final", status="error", error=str(exc))
+                    raise
+                self._record("plan:final", status="error", error=str(exc))
+            except (ValueError, ValidationError):
+                pass
         # Fallback: give every tool's output at once and ask for the JSON.
         evidence = {name: _call_quietly(fn) for name, (_, fn) in tools.items()}
         trace.append({"tool": "all_tools_inline", "arguments": {}, "ok": True})

@@ -183,9 +183,11 @@ def _pipeline_checks(c: Checks, model: str) -> None:
                 f"dropped; {len(srcs)} cited source(s), {len(unknown_domains)} not observed; {len(gaps)} gap(s), "
                 f"{len(bad_gaps)} with unknown prompts or pages; {len(pr)} report priorities, {len(bad_refs)} with "
                 f"unknown references")[:400]
-            c.add("grounding_flags", numbers_ok, "every number in the citation analysis and report appears in the "
-                  "data, with no ranking claims" if numbers_ok else "model text had numbers or ranking claims not in "
-                  "the data; the analysis is marked needs_review", required=False)
+            flagged = [f"{k}/{x['check']}: {x.get('detail') or ''}"[:80] for k in analyses
+                       for x in analyses[k].checks or [] if not x.get("passed") and x.get("check") != "quote_found_on_page"]
+            c.add("grounding_flags", numbers_ok and not flagged,
+                  "every number in the model's text appears in the data, with no ranking claims" if not flagged else
+                  "flagged and marked needs_review: " + "; ".join(flagged[:6]), required=False)
 
             # Data origin, through the API.
             client = TestClient(app)
@@ -218,9 +220,12 @@ def _pipeline_checks(c: Checks, model: str) -> None:
 
             # Read-only tool calling in the plan.
             trace = (analyses["plan"].content or {}).get("tool_calls") or []
-            c.add("tool_calling", bool(trace) and all(t.get("ok") for t in trace),
-                  f"{len(trace)} tool call(s): {sorted({t.get('tool') for t in trace})}" if trace else
-                  "the model answered without calling a tool (fallback path)", required=False)
+            real = [t for t in trace if t.get("tool") != "all_tools_inline"]
+            plan_calls = [x.task for x in calls if x.task.startswith("plan")]
+            inline = any(t.get("tool") == "all_tools_inline" for t in trace)
+            c.add("tool_calling", bool(real) and all(t.get("ok") for t in real) and not inline,
+                  f"{len(real)} tool call(s) {sorted({t.get('tool') for t in real})}; plan requests {plan_calls}"
+                  + ("; fell back to sending all evidence at once" if inline else ""), required=False)
 
             # Server-sent events for the finished run.
             t1 = time.monotonic()

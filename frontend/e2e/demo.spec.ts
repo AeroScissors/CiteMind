@@ -12,9 +12,9 @@ test("demo workflow: onboard, watch the run, review evidence and approve", async
 
   await expect(page).toHaveURL(/\/runs\/\d+$/);
   await expect(page.getByText("Agent plan")).toBeVisible();
-  await expect(page.getByText(/Mock data/)).toBeVisible();
+  await expect(page.getByText(/Simulated data/).first()).toBeVisible();
   await expect(page.getByText("succeeded").first()).toBeVisible({ timeout: 90_000 });
-  await expect(page.getByText("Planned audit workflow with 11 steps")).toBeVisible();
+  await expect(page.getByText("Planned audit workflow with 13 steps")).toBeVisible();
 
   await page.getByRole("link", { name: "View metrics" }).click();
   await expect(page.getByText("Brand mention rate").first()).toBeVisible();

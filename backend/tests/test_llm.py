@@ -521,3 +521,31 @@ def test_live_script_refuses_paid_answer_providers(monkeypatch, nvidia_env, caps
     reset_settings_cache()
     assert live.main([]) == 2
     assert "CITEMIND_PROVIDERS must be mock" in capsys.readouterr().out
+
+
+@respx.mock
+def test_plan_asks_once_more_for_json_before_the_inline_fallback(db, demo_site, nvidia_env):
+    """After tool calls, a reply that is not JSON gets one JSON-mode follow-up
+    in the same conversation instead of re-sending all the evidence."""
+    replies = iter([
+        completion("", message={"tool_calls": [{"id": "t1", "type": "function",
+                                                "function": {"name": "get_metrics", "arguments": "{}"}}]},
+                   finish_reason="tool_calls"),
+        completion("Here is my plan: focus on FAQs."),
+        completion(json.dumps({"focus_strategies": [FIRST], "next_run": "monitor", "reason": "ok"}))])
+    from citemind.llm.service import AnalysisRunner
+
+    route = respx.post(f"{BASE}/chat/completions").mock(side_effect=lambda req: httpx.Response(200, json=next(replies)))
+    p = make_project(db, demo_site)
+    run = engine.create_run(db, p, "audit")
+    from citemind.orchestrator.context import StepContext
+
+    ctx = StepContext.__new__(StepContext)
+    ctx.db, ctx.run, ctx.project, ctx.settings = db, run, p, get_settings()
+    r = AnalysisRunner(ctx, build_client(get_settings()))
+    tools = {"get_metrics": ({"type": "function", "function": {"name": "get_metrics", "parameters": {
+        "type": "object", "properties": {}}}}, lambda: {"x": 1})}
+    plan, trace = r.plan_with_tools(T.PlanOut, task="t", tools=tools, mock=lambda: None)
+    assert plan.focus_strategies == [FIRST] and [t["tool"] for t in trace] == ["get_metrics"]
+    last = json.loads(route.calls.last.request.content)
+    assert route.call_count == 3 and "tools" not in last and last["response_format"] == {"type": "json_object"}
