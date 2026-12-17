@@ -227,6 +227,13 @@ def step_prompts(ctx: StepContext) -> dict[str, Any]:
                            limit=int(ctx.budget.get("max_prompts", 12)))
     rows = []
     for g in gen:
+        # Service names come from crawled headings (untrusted). A prompt that
+        # carries instruction-like text is never sent to an AI provider.
+        flags = detect_injection(g.text)
+        if flags:
+            ctx.emit("finding", "Dropped a generated prompt containing instruction-like site text", {"flags": flags},
+                     level="warning")
+            continue
         row = BenchmarkPrompt(project_id=ctx.project.id, text=g.text, intent=g.intent, topic=g.topic, source="generated")
         ctx.db.add(row)
         rows.append(row)
