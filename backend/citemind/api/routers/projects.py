@@ -7,7 +7,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ...config import get_settings
-from ...crawler.crawler import normalise_root
+from ...crawler.crawler import start_page
 from ...db import get_db
 from ...models import AgentRun, Brand, Project
 from ...security.ssrf import UnsafeURLError, validate_url
@@ -26,7 +26,7 @@ def _check_url(url: str) -> str:
         validate_url(url, get_settings().allow_hosts)
     except UnsafeURLError as exc:
         raise HTTPException(status_code=422, detail=f"website URL rejected: {exc}") from exc
-    return normalise_root(url)
+    return start_page(url)  # keeps a path such as /team/about/: the crawl starts there
 
 
 def _apply(p: Project, body: ProjectCreate | ProjectUpdate) -> None:

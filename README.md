@@ -96,6 +96,20 @@ PERPLEXITY_API_KEY=...
 * Start with small limits (`CITEMIND_RUN_MAX_AI_REQUESTS`,
   `CITEMIND_TRIALS_PER_PROMPT`, `CITEMIND_MAX_PROMPTS_PER_RUN`).
 
+### Model-only answers (`nvidia_chat`)
+
+`CITEMIND_PROVIDERS=nvidia_chat` asks the NVIDIA model the benchmark
+questions directly, with no web search or browsing. These are genuine model
+answers, but they are **not** AI search results: they show what the model
+says from its training data, they cannot cite pages it has read, and any URL
+in them may be invented. They are labelled **Model only** in the API
+(`data_origin: "model_only"`) and the dashboard, separately from simulated
+(mock) and observed (OpenAI, Gemini, Perplexity search APIs) answers. Set
+`CITEMIND_NVIDIA_ANSWER_MODEL` to use a different model from the analysis
+model. A run's label (`answers_origin`) comes from the answers it actually
+stored, so a run whose real provider failed every request shows
+**No answers**, and a run with more than one kind shows **Mixed sources**.
+
 ## Analysis model (NVIDIA NIM)
 
 CiteMind uses NVIDIA NIM's OpenAI-compatible API for its language-model
@@ -139,9 +153,28 @@ cd backend && python -m citemind.llm.live      # or: citemind nvidia-live
 ```
 
 On GitHub, run **Actions > NVIDIA smoke test > Run workflow**, choose
-`develop`, and pick `smoke` or `full`. It uses the `NVIDIA_API_KEY`
+`develop`, and pick `smoke`, `full`, `validation` or `benchmark`. It uses the `NVIDIA_API_KEY`
 repository secret and prints only pass/fail, latency and counts, never the
 key or the model's text.
+
+## Validation on real websites
+
+`backend/citemind/validation/` holds the Phase 2 validation harness:
+
+* `ground_truth.json`: eight public websites in eight industries, with facts,
+  offerings, robots.txt rules and test questions checked by hand on each
+  site's own pages (see [VALIDATION_REPORT.md](VALIDATION_REPORT.md)).
+* `realsites.py`: audits each site (robots.txt obeyed, a few pages, a delay
+  between requests, no forms or logins) and scores crawl, robots, discovery,
+  answers, URLs in answers and recommendations against the ground truth.
+* `faults.py`: live failure tests (invalid keys, unknown model, timeouts,
+  a request burst, a partial audit with one provider down).
+* `benchmark.py`: runs the analysis and report steps with several NVIDIA
+  models on identical stored audits and compares validity, latency, tokens
+  and entity recall.
+
+Run them from **Actions > NVIDIA smoke test** with the `validation` or
+`benchmark` suite. Results are uploaded as workflow artifacts.
 
 ## Repository layout
 

@@ -8,7 +8,28 @@ from dataclasses import dataclass
 from .mentions import LIST_ITEM, strip_mock_label
 
 _NAME = re.compile(r"^\**([A-Z][\w&'.-]*(?:\s+(?:[A-Z][\w&'.-]*|&|of|and|the))*)\**\s*(?:[:\-–—(]|is\b|are\b|offers\b|provides\b|has\b)")
-_GENERIC = {"here", "the", "this", "these", "some", "many", "most", "you", "they", "it", "in", "for", "if", "when", "however", "overall", "note", "pros", "cons", "price", "location"}
+# Words that open list items as headings or labels rather than as names.
+# Found on real answers (VALIDATION_REPORT.md): "Website", "Performance",
+# "Verdict", "What", "Getting Started" and "Author Credentials" were taken
+# for competitors before this list was widened.
+_GENERIC = {
+    "here", "the", "this", "these", "those", "some", "many", "most", "you", "they", "it", "in", "for", "if", "when",
+    "however", "overall", "note", "pros", "cons", "price", "prices", "pricing", "location", "locations",
+    "what", "why", "how", "who", "where", "which", "whether", "best", "top", "key", "main", "final", "bottom",
+    "summary", "verdict", "conclusion", "recommendation", "recommendations", "tip", "tips", "example", "examples",
+    "website", "web", "site", "link", "links", "source", "sources", "url", "contact", "address", "phone", "email",
+    "hours", "menu", "booking", "reservations", "cost", "costs", "budget", "value", "quality", "performance",
+    "features", "feature", "benefits", "advantages", "disadvantages", "drawbacks", "limitations", "considerations",
+    "consider", "alternatives", "alternative", "options", "option", "overview", "background", "history", "use",
+    "uses", "ideal", "good", "great", "getting", "start", "started", "step", "steps", "author", "authors",
+    "credentials", "reputation", "reviews", "review", "rating", "ratings", "support", "availability", "comfort",
+    "style", "fit", "sizing", "durability", "materials", "sustainability", "security", "fees", "interest",
+    "eligibility", "speed", "scalability", "reliability", "ease", "community", "documentation", "license",
+    "licensing", "cuisine", "atmosphere", "ambience", "service", "services", "products", "product", "type",
+    "category", "accuracy", "trust", "evidence", "expertise", "updated", "free", "paid", "yes", "no", "both",
+    "each", "all", "other", "others", "also", "and", "or", "but", "so", "then", "first", "second", "third",
+    "finally", "next", "lastly", "important", "warning", "caution", "disclaimer", "answer", "question",
+}
 
 
 @dataclass
@@ -33,7 +54,9 @@ def candidates_from_responses(responses: list[tuple[int, str]], known_names: lis
             if not nm:
                 continue
             name = nm.group(1).strip(" .*")
-            if len(name) < 3 or name.lower() in known or name.split()[0].lower() in _GENERIC or len(name.split()) > 5:
+            words = name.split()
+            if (len(name) < 3 or name.lower() in known or words[0].lower() in _GENERIC or len(words) > 5
+                    or (len(words) > 1 and words[-1].lower() in _GENERIC)):
                 continue
             counts[name] += 1
             prompts.setdefault(name, set()).add(pid)

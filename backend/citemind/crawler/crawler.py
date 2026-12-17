@@ -55,6 +55,16 @@ def normalise_root(url: str) -> str:
     return f"{parts.scheme}://{parts.netloc}/"
 
 
+def start_page(url: str) -> str:
+    """The page to crawl first: the URL as given (scheme added, query and
+    fragment dropped), or the site root when it has no path."""
+    url = url.strip()
+    if not url.startswith(("http://", "https://")):
+        url = "https://" + url
+    parts = urlsplit(url)
+    return f"{parts.scheme}://{parts.netloc}{parts.path or '/'}"
+
+
 def _host(url: str) -> str:
     return (urlsplit(url).hostname or "").lower().removeprefix("www.")
 
@@ -114,8 +124,15 @@ class Crawler:
         self.on_event("tool", "Read sitemaps", {"sitemaps": found_sitemaps, "urls": len(sitemap_pages)})
 
         delay = max(self.settings.crawl_delay_seconds, robots.crawl_delay(ua) or 0.0)
-        queue: deque[tuple[str, int]] = deque([(root, 0)])
-        for u in sitemap_pages:
+        # A URL with a path (https://example.org/team/about/) names the part of
+        # the site the audit is about: crawl that page first, then pages under
+        # the same path, then the rest. robots.txt and sitemaps still come
+        # from the site root. Real-site validation found that audits of such a
+        # URL otherwise described the site's home page instead.
+        start = start_page(root_url)
+        prefix = urlsplit(start).path if start != root else "/"
+        queue: deque[tuple[str, int]] = deque([(start, 0)] + ([(root, 0)] if start != root else []))
+        for u in sorted(sitemap_pages, key=lambda u: not urlsplit(u).path.startswith(prefix)):
             queue.append((u, 1))
         seen: set[str] = set()
         pages_out: list[CrawledPage] = []

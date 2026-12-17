@@ -160,7 +160,7 @@ def collect(db, run: AgentRun, project: Project) -> dict[str, Any]:
                     "robots_sitemaps": Robots(site.robots_txt, urljoin(site.root_url, "/robots.txt")).sitemaps()
                     if site and site.robots_txt else []},
         "pages": [{"url": p.final_url, "status": p.status_code, "depth": p.depth, "title": p.title,
-                   "words": p.word_count, "error": p.error} for p in pages],
+                   "words": p.word_count, "error": p.error, "injection_flags": p.injection_flags} for p in pages],
         "own_brand": {"name": own.name, "aliases": own.aliases, "domain": own.domain,
                       "profile": own.entities} if own else None,
         "responses": [{"id": r.id, "prompt": prompts[r.prompt_id].text if r.prompt_id in prompts else None,

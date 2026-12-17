@@ -14,7 +14,11 @@ from ..agents.text import sentences
 from ..providers.mock import MOCK_LABEL
 
 REC_CUES = re.compile(
-    r"\b(recommend(?:ed|s)?|best|top|leading|popular|excellent|great (?:option|choice)|worth (?:considering|a look)|consider|go with|choose|stand(?:s)? out|highly rated|well[- ]regarded|favou?rite)\b",
+    r"\b(recommend(?:ed|s)?|best|top|leading|popular|excellent|great (?:option|choice)|worth (?:considering|a look)|consider|go with|choose|stand(?:s)? out|highly rated|well[- ]regarded|favou?rite"
+    # Added after hand-checking real answers (VALIDATION_REPORT.md): verdicts
+    # and "start with X" were the most common recommendations missed.
+    r"|verdict|ideal|(?:better|right|safe|safer|good) (?:choice|bet|option|pick)|start with|go-to"
+    r"|most (?:reliable|trusted|authoritative)|premier|(?:highly |widely )?(?:praised|acclaimed)|beloved|excels?|shines?)\b",
     re.I,
 )
 NEG_CUES = re.compile(r"\b(avoid|not recommend|don't recommend|do not recommend|poor|complaints?|scam|worst|negative reviews?)\b", re.I)
@@ -29,7 +33,22 @@ class BrandRef:
 
     def patterns(self) -> list[re.Pattern[str]]:
         terms = [self.name] + [a for a in self.aliases if len(a) >= 3]
-        return [re.compile(r"(?<![\w-])" + re.escape(t) + r"(?![\w-])", re.I) for t in terms if t]
+        return [_term_pattern(t) for t in terms if t]
+
+
+def _term_pattern(term: str) -> re.Pattern[str]:
+    """Whole-word pattern for a brand name or alias.
+
+    Names of several words match in any case. A one-word name matches only as
+    written or in capitals, because many brands are ordinary words ("On",
+    "Patient", "Notion") and the lower-case word is almost never the brand.
+    Measured on real answers in VALIDATION_REPORT.md.
+    """
+    core = r"(?<![\w-])(?:{})(?![\w-])"
+    if len(term.split()) > 1:
+        return re.compile(core.format(re.escape(term)), re.I)
+    forms = sorted({term, term.upper()}, key=len, reverse=True)
+    return re.compile(core.format("|".join(re.escape(f) for f in forms)))
 
 
 @dataclass

@@ -26,6 +26,7 @@ import argparse
 import json
 import sys
 import time
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
@@ -96,12 +97,29 @@ def nvidia_errors(r: Results, settings) -> None:
               f"{exc.kind}, retryable={exc.retryable}: {exc}", int((time.monotonic() - t0) * 1000))
 
 
-def burst(r: Results, settings, n: int, workers: int) -> None:
-    # Pacing is shared per (base URL, rate), so this very high rate gets its
-    # own limiter and the burst is not slowed by CiteMind's normal pacing.
-    chat = NvidiaChat(api_key=settings.nvidia_api_key, model=settings.nvidia_model, base_url=settings.nvidia_base_url,
-                      max_retries=4,
-                      concurrency=workers, requests_per_minute=100_000, backoff_base=1.0, backoff_cap=20.0)
+def burst(r: Results, settings, n: int, workers: int, *, paced: bool) -> None:
+    """Fire n tiny requests from several threads.
+
+    Unpaced: CiteMind's per-minute limiter is effectively switched off (pacing
+    is shared per base URL and rate, so this rate gets its own limiter) to
+    provoke HTTP 429. The check passes when every request that still fails
+    after retries is classified as a retryable rate limit, never as another
+    error, and none crashes. How many succeed is measured, not required.
+
+    Paced: CiteMind's default limits (requests per minute, concurrency,
+    retries). The check passes when every request succeeds.
+    """
+    if paced:
+        name = "nvidia_burst_paced"
+        chat = NvidiaChat(api_key=settings.nvidia_api_key, model=settings.nvidia_model,
+                          base_url=settings.nvidia_base_url, max_retries=settings.llm_max_retries,
+                          concurrency=settings.llm_max_concurrency,
+                          requests_per_minute=settings.llm_requests_per_minute)
+    else:
+        name = "nvidia_burst_unpaced"
+        chat = NvidiaChat(api_key=settings.nvidia_api_key, model=settings.nvidia_model,
+                          base_url=settings.nvidia_base_url, max_retries=4,
+                          concurrency=workers, requests_per_minute=100_000, backoff_base=1.0, backoff_cap=20.0)
 
     def one(i: int) -> dict[str, Any]:
         t0 = time.monotonic()
@@ -109,23 +127,32 @@ def burst(r: Results, settings, n: int, workers: int) -> None:
             res = chat.chat(TINY, max_tokens=8, temperature=0.0, seed=i)
             return {"ok": True, "attempts": res.attempts, "notes": res.notes, "ms": int((time.monotonic() - t0) * 1000)}
         except LLMError as exc:
-            return {"ok": False, "kind": exc.kind, "status": exc.status, "ms": int((time.monotonic() - t0) * 1000)}
+            return {"ok": False, "kind": exc.kind, "status": exc.status, "retryable": exc.retryable,
+                    "ms": int((time.monotonic() - t0) * 1000)}
+        except Exception as exc:  # noqa: BLE001 - an unclassified error is a failed check
+            return {"ok": False, "kind": f"unclassified {type(exc).__name__}", "status": None, "retryable": None,
+                    "ms": int((time.monotonic() - t0) * 1000)}
 
     t0 = time.monotonic()
     with ThreadPoolExecutor(max_workers=workers) as ex:
         out = list(ex.map(one, range(n)))
     wall = int((time.monotonic() - t0) * 1000)
     ok = [o for o in out if o["ok"]]
+    bad = [o for o in out if not o["ok"]]
     retried = [o for o in ok if o["attempts"] > 1]
     throttled = sum(1 for o in ok for note in o["notes"] if "429" in note) + sum(
-        1 for o in out if not o["ok"] and o.get("status") == 429)
+        1 for o in bad if o.get("status") == 429)
     lat = sorted(o["ms"] for o in ok)
     detail = (f"{len(ok)}/{n} succeeded in {wall} ms with {workers} at a time; {len(retried)} needed a retry; "
-              f"{throttled} HTTP 429 response(s) seen; failures: "
-              f"{[(o.get('kind'), o.get('status')) for o in out if not o['ok']]}")
-    r.add("nvidia_burst", len(ok) == n, detail, wall, requests=n, workers=workers, succeeded=len(ok),
-          retried=len(retried), http_429=throttled, latency_ms={"median": lat[len(lat) // 2] if lat else None,
-                                                                "max": lat[-1] if lat else None})
+              f"{throttled} HTTP 429 response(s) seen; failures: {[(o.get('kind'), o.get('status')) for o in bad]}")
+    if paced:
+        passed = len(ok) == n
+    else:
+        passed = all(o.get("kind") == "rate_limited" and o.get("retryable") for o in bad)
+    r.add(name, passed, detail, wall, requests=n, workers=workers, succeeded=len(ok), failed=len(bad),
+          retried=len(retried), http_429=throttled,
+          failure_kinds=dict(Counter(o.get("kind") for o in bad)),
+          latency_ms={"median": lat[len(lat) // 2] if lat else None, "max": lat[-1] if lat else None})
 
 
 def partial_audit(r: Results, settings, site_id: str) -> dict[str, Any]:
@@ -141,6 +168,8 @@ def partial_audit(r: Results, settings, site_id: str) -> dict[str, Any]:
                                      "nvidia_answer_model": settings.nvidia_answer_model or settings.nvidia_model})
     with SessionLocal() as db:
         p = make_project(db, site)
+        p.name = f"{site['brand']} (fault test)"  # kept apart from the real-site validation projects
+        db.commit()
         run = create_run(db, p, "audit", settings=s2, providers=["nvidia_chat", "openai"],
                          budget_overrides={"crawl_max_pages": 4, "crawl_max_depth": 1, "max_prompts": 3,
                                            "trials_per_prompt": 1, "max_ai_requests": 6, "max_retries": 1})
@@ -173,6 +202,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--json-out", required=True)
     ap.add_argument("--burst", type=int, default=40)
     ap.add_argument("--workers", type=int, default=8)
+    ap.add_argument("--paced-burst", type=int, default=20, help="requests in the burst under CiteMind's default limits")
     ap.add_argument("--site", default="sqlite")
     args = ap.parse_args(argv)
     settings = get_settings()
@@ -182,7 +212,8 @@ def main(argv: list[str] | None = None) -> int:
     r = Results()
     for name, fn in (("invalid keys", lambda: invalid_key_probes(r, settings)),
                      ("nvidia errors", lambda: nvidia_errors(r, settings)),
-                     ("burst", lambda: burst(r, settings, args.burst, args.workers)),
+                     ("burst unpaced", lambda: burst(r, settings, args.burst, args.workers, paced=False)),
+                     ("burst paced", lambda: burst(r, settings, args.paced_burst, args.workers, paced=True)),
                      ("partial audit", lambda: partial_audit(r, settings, args.site))):
         try:
             fn()

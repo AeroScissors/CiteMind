@@ -79,3 +79,12 @@ def test_discovery_and_prompts(demo_site):
     assert len(prompts) == 10
     assert {"commercial", "informational", "comparison", "local", "brand"} <= {p.intent for p in prompts}
     assert len({p.text for p in prompts}) == len(prompts)
+
+
+def test_crawl_starts_at_the_page_given(demo_site):
+    s = get_settings()
+    with SafeFetcher(s) as f:
+        res = Crawler(s, f).crawl(demo_site + "/services.html", max_pages=3, max_depth=1)
+    assert res.pages[0].url.endswith("/services.html")
+    assert res.root_url == demo_site + "/"
+    assert res.ai_bot_access["GPTBot"] is False  # robots.txt still read from the root

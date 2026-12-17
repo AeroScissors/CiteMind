@@ -110,7 +110,8 @@ def step_crawl(ctx: StepContext) -> dict[str, Any]:
                                              "max_depth": ctx.budget.get("crawl_max_depth")})
     with SafeFetcher(ctx.settings) as fetcher:
         result = Crawler(ctx.settings, fetcher, on_event=lambda t, m, d: ctx.emit(t, m, d)).crawl(
-            root, max_pages=int(ctx.budget.get("crawl_max_pages", 25)), max_depth=int(ctx.budget.get("crawl_max_depth", 2)))
+            ctx.project.website_url, max_pages=int(ctx.budget.get("crawl_max_pages", 25)),
+            max_depth=int(ctx.budget.get("crawl_max_depth", 2)))
     for cp in result.pages:
         d = cp.parsed or ParsedPage()
         ctx.db.add(Page(

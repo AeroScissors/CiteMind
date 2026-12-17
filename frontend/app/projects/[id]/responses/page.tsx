@@ -65,7 +65,11 @@ function ResponseCard({ r }: { r: AIResponse }) {
           <span className="text-muted">{r.model_version ?? r.model}</span>
           <Badge>{r.result_source === "api" ? "API result" : r.result_source}</Badge>
           <span className="text-muted">trial {r.trial_index + 1}</span>
-          <OriginBadge origin={r.data_origin ?? (r.is_mock ? "simulated" : "observed")} />
+          {r.error ? (
+            <Badge tone="danger" title="The request failed, so there is no answer to label">request failed</Badge>
+          ) : (
+            <OriginBadge origin={r.data_origin ?? (r.is_mock ? "simulated" : "observed")} />
+          )}
           {r.from_cache ? <Badge>cached</Badge> : null}
           {r.injection_flags.length ? <Badge tone="danger">injection-like text in answer</Badge> : null}
           <span className="ml-auto text-muted">{when(r.created_at)}</span>

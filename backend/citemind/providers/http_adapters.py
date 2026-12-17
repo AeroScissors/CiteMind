@@ -271,4 +271,6 @@ def parse_perplexity(data: dict[str, Any], model: str, latency_ms: int | None = 
 
 
 def extract_text_urls(text: str) -> list[str]:
-    return [u.rstrip(".,;:") for u in _URL.findall(text or "")]
+    # Markdown emphasis and closing brackets often touch a URL in model text
+    # ("*Rust: https://foundation.rust-lang.org/*"); they are not part of it.
+    return [u.rstrip(".,;:*_)]'\"!?") for u in _URL.findall(text or "")]

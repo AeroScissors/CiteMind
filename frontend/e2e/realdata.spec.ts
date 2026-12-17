@@ -97,10 +97,34 @@ test("every validation project shows genuine model answers with the right labels
   await page.goto(`/projects/${first.id}/responses`);
   await expect(page.getByText("Model only").first()).toBeVisible({ timeout: 30_000 });
   await shot(page, "responses-mobile-dark");
-  await page.goto(`/projects/${first.id}/audit`);
-  await shot(page, "audit-mobile-dark");
+  const layout: Record<string, unknown> = {};
+  for (const sub of ["", "/audit", "/responses", "/recommendations"]) {
+    await page.goto(`/projects/${first.id}${sub}`);
+    await page.waitForLoadState("networkidle");
+    // Measured, not asserted: wider-than-screen content means sideways scrolling on a phone.
+    layout[sub || "/"] = await page.evaluate(() => ({
+      scroll_width: document.documentElement.scrollWidth,
+      viewport: window.innerWidth,
+      dark: document.documentElement.classList.contains("dark"),
+    }));
+  }
+  await shot(page, "recommendations-mobile-dark");
+
+  // A run where one real provider failed every request: its failed answers
+  // must not carry a data label, and the run must still read "Model only".
+  const all = (await (await request.get(`${API}/projects`)).json()) as Proj[];
+  const fault = all.find((p) => p.name.endsWith("(fault test)"));
+  if (fault) {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto(`/projects/${fault.id}/responses`);
+    await expect(page.getByText("request failed").first()).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByText("Observed", { exact: true })).toHaveCount(0);
+    await expect(page.getByText("Model only").first()).toBeVisible();
+    await shot(page, "fault-test-responses");
+    report.push({ project: fault.name, failed_answers_labelled: await page.getByText("request failed").count() });
+  }
 
   fs.mkdirSync(OUT, { recursive: true });
-  fs.writeFileSync(path.join(OUT, "report.json"), JSON.stringify({ projects: report, errors }, null, 1));
+  fs.writeFileSync(path.join(OUT, "report.json"), JSON.stringify({ projects: report, mobile_dark_layout: layout, errors }, null, 1));
   expect(errors, errors.join("\n")).toEqual([]);
 });
