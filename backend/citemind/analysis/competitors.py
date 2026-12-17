@@ -13,6 +13,11 @@ _NAME = re.compile(r"^\**([A-Z][\w&'.-]*(?:\s+(?:[A-Z][\w&'.-]*|&|of|and|the))*)
 # "Verdict", "What", "Getting Started" and "Author Credentials" were taken
 # for competitors before this list was widened.
 _GENERIC = {
+    # Seen as false "competitors" on the Phase 3 holdout answers: qualities,
+    # operating systems and other headings that are not organisations.
+    "accreditation", "rigour", "rigor", "editorial", "independence", "transparency", "credibility", "objectivity",
+    "impartiality", "depth", "breadth", "analysis", "linux", "windows", "macos", "ios", "android", "unix",
+    "installation", "usage", "syntax", "flexibility", "portability", "convenience", "accessibility", "cost-effectiveness",
     "here", "the", "this", "these", "those", "some", "many", "most", "you", "they", "it", "in", "for", "if", "when",
     "however", "overall", "note", "pros", "cons", "price", "prices", "pricing", "location", "locations",
     "what", "why", "how", "who", "where", "which", "whether", "best", "top", "key", "main", "final", "bottom",

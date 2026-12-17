@@ -205,6 +205,15 @@ def build_forms(spec: EntitySpec) -> list[Form]:
         # a short one ("The Conversation", "Open University") is not.
         long_name = strength == "strong" and sum(w.lower() not in FUNCTION_WORDS for w in words) >= 3
         forms.append(Form(text, strength, kind, _pattern(text, any_case=long_name)))
+    # Tools are often written in lower case ("wget" for "Wget"). The lower-case
+    # form is only taken where the answer marks it as a name or a command, in
+    # code or bold ("`wget ...`", "**wget**") or before a command-line option,
+    # so the ordinary word "wise" is not read as Wise.
+    if len(name_words) == 1 and len(spec.name) > 3 and spec.name[0].isupper() and spec.name[1:].islower() \
+            and spec.name.lower() not in {f.text for f in forms}:
+        low = re.escape(spec.name.lower())
+        forms.append(Form(spec.name.lower(), "weak", "lowercase", re.compile(
+            r"(?:(?<=`)" + low + r"(?=[`\s])|(?<=\*\*)" + low + r"(?=\*\*)|(?<![\w@./-])" + low + r"(?=\s+--?[A-Za-z]))")))
     if spec.domain:
         d = spec.domain.lower().removeprefix("www.")
         if d not in {f.text.lower() for f in forms}:

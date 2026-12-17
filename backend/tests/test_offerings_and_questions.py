@@ -145,3 +145,13 @@ def test_onboarding_confirm_offerings_and_refresh_questions(client, demo_site):
     items = prompts["prompts"] if isinstance(prompts, dict) else prompts
     active = [q["text"] for q in items if q.get("is_active", True)]
     assert any("wheel truing" in t.lower() for t in active), active
+
+
+def test_site_furniture_headings_are_not_offerings():
+    pages = [page(f"https://shop.example/services/{n}", title=f"{n.title()} | Acme",
+                  headings=[(1, "Our services"), (2, n.title() + " repair"), (2, "Resources"), (2, "Company and team"),
+                            (2, "How likely are you to recommend us"), (2, "Thank you")]) for n in ("boiler", "radiator", "pipe")]
+    names = {o.name for o in extract_offerings(pages, "Acme")}
+    assert {"Resources", "Company and team", "Thank you"}.isdisjoint(names)
+    assert not any(n.lower().startswith("how likely") for n in names)
+    assert "Boiler repair" in names

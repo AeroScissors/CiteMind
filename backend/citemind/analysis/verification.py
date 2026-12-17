@@ -14,8 +14,8 @@ A page that loads (HTTP 200) is not evidence. Each citation gets one status:
 * ``inaccessible`` - the page may exist but could not be read: robots.txt
   forbids it, the server refuses (401, 403, 429, 451), errors (5xx), times
   out, or sends something other than HTML.
-* ``unchecked`` - not checked (reserved test domain, or the fetch budget
-  for the run was spent).
+* ``unchecked`` - not checked: a reserved or placeholder domain
+  (example.com in a code sample), or the fetch budget for the run was spent.
 
 The rules are deterministic; no model is asked.
 """
@@ -32,6 +32,11 @@ from .citations import support_score
 
 STATUSES = ("verified", "unsupported", "broken", "inaccessible", "unchecked")
 RESERVED = (".example", ".test", ".invalid", ".localhost")
+# RFC 2606 example domains: answers use them in code samples ("curl
+# https://api.example.com/users"); they are placeholders, not citations.
+PLACEHOLDER = re.compile(r"(?:^|\.)example\.(?:com|org|net)$")
+_BARE_DOMAIN = re.compile(r"\b(?:www\.)?[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}(?:/\S*)?", re.I)
+_PROPER = re.compile(r"\b[A-Z][\w'’&-]+(?:\s+(?:of|the|and|for|de|&)?\s*[A-Z][\w'’&-]+)*")
 SOFT_404 = re.compile(r"\b(?:page (?:not found|cannot be found|could not be found|doesn'?t exist|does not exist|is missing|"
                       r"you (?:requested|were looking for) (?:could not|cannot|was not|wasn't))|404 (?:error|not found|page)|"
                       r"error 404|not found|sorry,? (?:we|this) (?:can'?t|couldn'?t) find|no longer (?:exists|available))\b", re.I)
@@ -84,8 +89,15 @@ _REF_WORDS = {"website", "site", "official", "visit", "link", "source", "sources
 def claim_kind(claim: str) -> str:
     """"statement" when the text asserts something checkable, "reference"
     when it only points at a page ("Website: monzo.com")."""
-    words = [w for w in content_tokens(claim or "") if w not in _REF_WORDS]
-    return "statement" if len(words) >= 4 else "reference"
+    # Domain names are pointers, not claims ("Website: wise.com | revolut.com").
+    rest = _BARE_DOMAIN.sub(" ", claim or "")
+    words = [w for w in content_tokens(rest) if w not in _REF_WORDS]
+    return "statement" if len(words) >= 3 else "reference"
+
+
+def is_placeholder(url: str) -> bool:
+    host = (urlsplit(url).hostname or "").lower()
+    return any(host.endswith(r) for r in RESERVED) or bool(PLACEHOLDER.search(host))
 
 
 def fetch_kind(error: str) -> tuple[str, str]:
@@ -115,7 +127,10 @@ def judge_response(url: str, status_code: int, final_url: str, content_type: str
         return Verdict("inaccessible", f"content type {content_type or 'unknown'} was not read", status_code, final_url)
     src, dst = urlsplit(url), urlsplit(final_url or url)
     deep = len([p for p in src.path.split("/") if p]) >= 1
-    if deep and (dst.path in ("", "/") or re.fullmatch(r"/[a-z]{2}(?:-[a-z]{2})?/?", dst.path or "", re.I)) \
+    # A move to another host (torproject.org/donate -> donate.torproject.org)
+    # is the page moving, not a dead link sent home.
+    same_host = (src.hostname or "").lower().removeprefix("www.") == (dst.hostname or "").lower().removeprefix("www.")
+    if deep and same_host and (dst.path in ("", "/") or re.fullmatch(r"/[a-z]{2}(?:-[a-z]{2})?/?", dst.path or "", re.I)) \
             and src.path.rstrip("/") != dst.path.rstrip("/"):
         return Verdict("broken", "the link redirects to the site's home page, so the cited page no longer exists",
                        status_code, final_url)
@@ -138,6 +153,18 @@ def judge_support(claim: str, kind: str, page_text: str, page_title: str, *, nam
         return Verdict("unsupported", "the page does not name the organisation it is cited for", http_status, final_url,
                        0.0, claim, kind, names[:3])
     score = support_score(claim, blob)
+    home = urlsplit(final_url or "").path in ("", "/")
+    if home and not _NUM.search(claim):
+        # A sentence describing an organisation, cited to that organisation's
+        # home page ("London School of Economics - publishes policy briefs"):
+        # the page is the organisation's own, though the description is not
+        # checked word by word.
+        orgs = [m.group(0) for m in _PROPER.finditer(claim) if len(m.group(0)) > 3]
+        orgs = [o for o in orgs if o.lower() not in _REF_WORDS]
+        named = [o for o in orgs if (" " in o and o.lower() in low) or (" " not in o and o in (page_title or ""))]
+        if named and score < SUPPORTED_AT:
+            return Verdict("verified", f"the organisation's own home page ({named[0]}); the description itself was not checked "
+                           "word by word", http_status, final_url, round(score, 3), claim, "reference")
     nums = {n.rstrip("%").replace(",", "") for n in _NUM.findall(claim)}
     page_nums = {n.rstrip("%").replace(",", "") for n in _NUM.findall(blob)}
     missing_nums = sorted(nums - page_nums)
@@ -191,6 +218,10 @@ class Verifier:
         host = (parts.hostname or "").lower()
         if any(host.endswith(r) for r in RESERVED):
             out: tuple = (Verdict("unchecked", "reserved test domain (simulated data)"), "", "", None, url)
+            self.cache[url] = out
+            return out
+        if PLACEHOLDER.search(host):
+            out = (Verdict("unchecked", "placeholder example domain, as used in code samples; not a citation"), "", "", None, url)
             self.cache[url] = out
             return out
         if self.budget <= 0:

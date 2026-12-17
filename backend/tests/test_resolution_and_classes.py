@@ -102,3 +102,32 @@ def test_seeks_choice():
 def test_classify_keeps_evidence():
     c = classify("I recommend Patagonia.", [(12, 21)], question="best jacket")
     assert c.mention_class == "recommended" and c.sentences
+
+
+# Gaps found on the Phase 3 holdout answers (fixed after the frozen holdout score).
+WGET = BrandRef(7, "Wget", ["GNU Wget"], "gnu.org", ["command line data transfer tool"])
+
+
+def test_lower_case_tool_name_counts_only_when_marked_as_a_name_or_command():
+    assert 7 in _ids("For mirroring a site, **wget** is the classic command line tool.", WGET)
+    assert 7 in _ids("Run `wget https://a.org/file` from the command line.", WGET)
+    assert 7 in _ids("wget -O out.txt https://a.org  # command line download", WGET)
+    assert 5 not in _ids("It is wise to compare international money transfer fees.", WISE)
+
+
+def test_bold_option_paragraphs_and_headings_count_as_offered():
+    q = "Which brands repair outdoor jackets for free or cheaply?"
+    text = "Several brands offer repairs.\n\n**Patagonia** is the industry leader with its Worn Wear programme."
+    assert _ids(text, PATAGONIA, question=q)[1].mention_class == "recommended"
+    q = "What is the cheapest way to send money abroad from the UK?"
+    text = "Options:\n\n**Wise (formerly TransferWise)**\nUses the mid-market rate with a small fee."
+    assert _ids(text, WISE, question=q)[5].mention_class == "recommended"
+
+
+def test_requests_for_ways_and_superlatives_seek_a_choice():
+    for q in ("How can a small business pay overseas suppliers with low fees?", "Who can help me with digital rights?",
+              "What are the most sustainable outdoor clothing brands?", "Can I study for a degree online?"):
+        assert seeks_choice(q), q
+    for q in ("Is Wise reliable?", "What is the Open University?"):
+        assert not seeks_choice(q), q
+    assert seeks_choice("Is Wise or Revolut cheaper?")

@@ -49,6 +49,19 @@ NOISE = re.compile(
     r"download|get|join|subscribe|follow|contact|explore|watch|click|book now|apply now)\b|\b(?:cookies?|privacy|"
     r"terms|newsletter|copyright|all rights|skip to|menu|navigation|breadcrumb|you are here|latest news|"
     r"press release|announces?|announced|wins?|won|appointed|celebrates?|launches|launched|said|says)\b", re.I)
+# Site furniture: navigation, footer and form headings that name no offering.
+CHROME = {"resources", "resource", "company", "team", "help", "support", "products", "product", "services", "service",
+          "press", "media", "donate", "donation", "thank", "thanks", "about", "careers", "jobs", "contact", "blog", "news",
+          "overview", "legal", "partners", "partner", "investors", "investor", "community", "features", "feature",
+          "solutions", "personal", "business", "pricing", "home", "menu", "account", "login", "search", "faq", "faqs",
+          "questions", "events", "stories", "story", "insights", "updates", "connect", "social", "shop", "store",
+          "categories", "category", "popular", "related", "trending", "more", "discover", "explore", "welcome",
+          "info", "information", "links", "useful", "quick", "get", "started", "involved", "mission",
+          "values", "history", "people", "leadership", "governance", "policies", "policy", "accessibility",
+          "sitemap", "language", "country", "region", "location", "locations", "office", "offices", "rated",
+          "reviews", "review", "testimonials", "awards", "recognition", "certifications", "security", "safety"}
+QUESTION_LEAD = re.compile(r"^(?:how|what|why|who|when|where|which|are you|do you|did you|can we|would you|will you|is it|"
+                           r"have you|tell us|let us|we'?d love|we want)\b", re.I)
 LEAD = re.compile(r"^(?:a|an|the|our|your|their|its|all|any|some|high[- ]quality|great|best|free)\s+", re.I)
 TRAIL = re.compile(r"\s+(?:for|to|with|that|which|who|where|in|on|at|as|across|around|from|since|so|because|by|"
                    r"while|when|until|created|used|based|founded|made|designed|built|located|offering|providing|"
@@ -121,6 +134,8 @@ def _clean_phrase(s: str, brand_words: set[str]) -> str | None:
     if {w.lower() for w in words} <= brand_words:
         return None
     if len(words) == 1 and words[0].lower() in ADJECTIVES:
+        return None
+    if QUESTION_LEAD.match(s) or all(t in CHROME or t in STOPWORDS for t in toks):
         return None
     return s[0].upper() + s[1:] if s[:1].islower() else s
 
@@ -216,6 +231,16 @@ def extract_offerings(pages: list[dict[str, Any]], brand: str, *, limit: int = 1
             c = _clean_phrase(title, brand_words)
             if c:
                 add(c, Evidence(url, p["title"].strip()[:200], "section_page"))
+    # A heading repeated on most pages is navigation or footer, not content.
+    seen_on: dict[str, set[str]] = {}
+    for p in pages:
+        for h in p.get("headings") or []:
+            seen_on.setdefault(_WS.sub(" ", (h.get("text") or "").strip().lower()), set()).add(p.get("url") or "")
+    chrome = {t for t, urls in seen_on.items() if len(urls) >= 3 and len(urls) >= 0.4 * len(pages)}
+
+    def is_chrome(text: str) -> bool:
+        return _WS.sub(" ", (text or "").strip().lower()) in chrome
+
     # Headings on a page that lists what the business offers (its path or
     # main heading says services, products, courses, menu ...) are evidence.
     for p in ordered[:30]:
@@ -224,7 +249,7 @@ def extract_offerings(pages: list[dict[str, Any]], brand: str, *, limit: int = 1
         if not (SECTION.search(urlsplit(p.get("url") or "").path) or SECTION_H1.match(h1.strip())):
             continue
         for h in hs:
-            if h.get("level") in (2, 3):
+            if h.get("level") in (2, 3) and not is_chrome(h.get("text") or ""):
                 c = _clean_phrase(h.get("text") or "", brand_words)
                 if c:
                     add(c, Evidence(p.get("url") or "", (h.get("text") or "").strip()[:200], "section_heading"))
@@ -234,7 +259,7 @@ def extract_offerings(pages: list[dict[str, Any]], brand: str, *, limit: int = 1
     strong_text = " ".join(e.quote for o in found.values() for e in o.evidence).lower()
     for p in ordered[:8]:
         for h in p.get("headings") or []:
-            if h.get("level") not in (2, 3):
+            if h.get("level") not in (2, 3) or is_chrome(h.get("text") or ""):
                 continue
             c = _clean_phrase(h.get("text") or "", brand_words)
             if not c:

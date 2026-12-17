@@ -70,7 +70,13 @@ SEEKING = re.compile(
     r"\b(?:best|recommend|recommendation|suggest|which|where can i|where should|top|choose|choosing|good|reliable|"
     r"cheapest|cheap|vs\.?|versus|alternatives?|should i|options?|better|worth|trust(?:ed|worthy)?|compare|"
     r"comparison|pick|grab|buy|most)\b", re.I)
-COMPARISON_Q = re.compile(r"\b(?:vs\.?|versus|compared? (?:to|with)|or)\b", re.I)
+# A question that weighs named options against each other. A bare "or" only
+# counts between two names ("Wise or Revolut?") or with a comparative
+# ("is it better to rent or buy?"), not in "for free or cheaply".
+COMPARISON_Q = re.compile(
+    r"\b(?:vs\.?|versus|compared? (?:to|with))\b"
+    r"|(?<!^)\b[A-Z][\w'’&.-]*\s+or\s+[A-Z]"
+    r"|(?i:\b(?:better|worse|cheaper|faster|safer)\b[^?]*\bor\b|\bor\b[^?]*\b(?:better|worse|cheaper|faster|safer)\b)")
 FOR_LEAD = re.compile(r"^\W*for\s+[^,:.;]{3,60}[,:]\s*\W*$", re.I)
 INFO_ONLY = re.compile(r"^\s*(?:what (?:is|are|was|does)|who (?:is|are|runs|owns|founded)|when (?:was|did)|how (?:does|did|old)|"
                        r"in what year|in which|tell me about)\b", re.I)
@@ -103,7 +109,11 @@ class Classification:
 
 
 def _units(body: str) -> list[tuple[str, bool, int, str]]:
-    """(sentence, under_verdict_heading, list_item_number (0 = not an item), list_intro)."""
+    """(sentence, under_verdict_heading, list_item_number, list_intro).
+
+    list_item_number is 0 outside a list and -1 for a heading line, which is
+    kept because answers often present each option as a bold heading
+    ("**2. HTTPie**") rather than as a list item."""
     out = []
     item_no = 0
     heading_verdict = False
@@ -118,6 +128,7 @@ def _units(body: str) -> list[tuple[str, bool, int, str]]:
             (plain.endswith(":") and len(plain) <= 60 and not LIST_ITEM.match(raw))
         if is_heading:
             heading_verdict = bool(VERDICT_HEADING.search(plain))
+            out.append((raw, heading_verdict, -1, intro or prev_plain))
             intro = plain
             prev_plain = plain
             continue
@@ -138,10 +149,24 @@ def _units(body: str) -> list[tuple[str, bool, int, str]]:
     return out
 
 
+YES_NO = re.compile(r"^\s*(?:is|are|was|were|does|do|did)\b", re.I)
+
+
 def seeks_choice(question: str) -> bool:
-    """True when the question asks the AI to pick or suggest something."""
+    """True when the question asks the AI to pick or suggest something,
+    including requests for ways or providers ("How can I ...", "Who can help
+    ...", "Can I ... online?"). A yes/no question about one named thing
+    ("Is X reliable?") does not, unless it compares ("Is X or Y better?")."""
     q = question or ""
-    if re.search(r"\b(?:best|recommend|which|vs\.?|versus|cheapest|top|alternatives?|should i|where can i)\b", q, re.I):
+    if COMPARISON_Q.search(q):
+        return True
+    if YES_NO.match(q):
+        return False
+    if re.search(r"\b(?:best|recommend|which|vs\.?|versus|cheapest|top|alternatives?|should i|where can i|"
+                 r"who can|how (?:can|do|should) (?:i|we|you|a|an|my|our)|can i|what are (?:some |the )?(?:good|best|great)|"
+                 r"what(?:'s| is) a good)\b", q, re.I):
+        return True
+    if re.search(r"^\s*(?:what|who|where)\b.*\b(?:most|least)\s+\w+", q, re.I):
         return True
     return bool(SEEKING.search(q)) and not INFO_ONLY.search(q)
 
@@ -256,7 +281,11 @@ def classify(body: str, brand_spans: list[tuple[int, int]], question: str = "",
         plain_other = _to_plain(s, [(a - start, b - start) for a, b in other_spans if start <= a < start + len(s)])
         plain_s = re.sub(r"[*_`]+", "", s)
         item_text = re.sub(r"^\s*(?:\d{1,2}[.)]|[-*•])\s+", "", plain_s)
-        heads = bool(item_no) and not comparison and any(a <= (len(plain_s) - len(item_text)) + 3 for a, _ in plain_local)
+        # The brand heads an option: a list item, a heading or a paragraph
+        # that opens with the bold name ("**Access Now** - ...").
+        bold_lead = bool(re.match(r"^\s*(?:\d{1,2}[.)]\s*)?(?:\*\*|__|#+\s)", s))
+        lead = (len(plain_s) - len(item_text)) + 3 if item_no > 0 else len(re.match(r"^[\s#\d.)]*", plain_s).group(0)) + 3
+        heads = (item_no != 0 or bold_lead) and not comparison and any(a <= lead for a, _ in plain_local)
         cls, why = _sentence_class(s, plain_local, verdict, seeking, heads, plain_other)
         if cls == "descriptive" and item_no == 1 and RANKED_INTRO.search(intro or ""):
             cls, why = ("conditional" if CONDITION.search(s) else "recommended"), "first item of a ranked list"

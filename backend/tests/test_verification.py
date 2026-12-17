@@ -1,7 +1,7 @@
 """Citation verification states (Phase 3). HTTP 200 alone is never support."""
 from dataclasses import dataclass, field
 
-from citemind.analysis.verification import Verifier, claim_for_url, claim_kind, judge_response
+from citemind.analysis.verification import Verifier, claim_for_url, claim_kind, judge_response, judge_support
 from citemind.crawler.fetcher import FetchError
 
 PAGE = ("<html><head><title>Monzo fees</title></head><body><p>Monzo charges no fees for spending abroad. "
@@ -78,8 +78,8 @@ def test_missing_page_states():
 
 
 def test_dns_failure_is_broken_and_timeout_is_inaccessible():
-    v = _v({"https://nope.example.org/robots.txt": FetchError("blocked: cannot resolve host nope.example.org")})
-    assert v.verify("https://nope.example.org/a", "x", "reference", []).status == "broken"
+    v = _v({"https://nope.citemind-check.net/robots.txt": FetchError("blocked: cannot resolve host nope.citemind-check.net")})
+    assert v.verify("https://nope.citemind-check.net/a", "x", "reference", []).status == "broken"
     v = _v({"https://slow.org/robots.txt": FetchError("network error: ReadTimeout")})
     assert v.verify("https://slow.org/a", "x", "reference", []).status == "inaccessible"
 
@@ -113,3 +113,38 @@ def test_claim_extraction():
 
 def test_judge_response_ignores_short_paths_redirecting_home():
     assert judge_response("https://a.org/", 200, "https://a.org/", "text/html", "Home", "welcome " * 200) is None
+
+
+def test_placeholder_domains_are_not_checked_or_counted_broken():
+    v = _v({})
+    for url in ("https://example.com/file.zip", "https://api.example.com/users", "https://www.example.org"):
+        assert v.verify(url, "curl -O", "statement", []).status == "unchecked"
+
+
+def test_domain_lists_are_references_not_statements():
+    assert claim_kind("Website: patagonia.com | arcteryx.com | rei.com") == "reference"
+    assert claim_kind("brookings.edu & piie.com") == "reference"
+    assert claim_kind("Monzo has no foreign fees abroad") == "statement"
+
+
+def test_move_to_another_host_is_not_a_dead_link_sent_home():
+    assert judge_response("https://torproject.org/donate", 200, "https://donate.torproject.org/", "text/html",
+                          "Donate", "Support Tor " * 200) is None
+    v = judge_response("https://monzo.com/old-page", 200, "https://monzo.com/", "text/html", "Monzo", "x " * 300)
+    assert v and v.status == "broken"
+
+
+def test_home_page_cited_for_a_description_of_the_organisation():
+    v = judge_support("London School of Economics publishes policy briefs and expert views", "statement",
+                      "The London School of Economics and Political Science ... research", "LSE",
+                      names=[], final_url="https://www.lse.ac.uk/", http_status=200)
+    assert v.status == "verified" and "not checked" in v.reason
+    v = judge_support("London School of Economics publishes 400 policy briefs", "statement",
+                      "The London School of Economics and Political Science", "LSE",
+                      names=[], final_url="https://www.lse.ac.uk/", http_status=200)
+    assert v.status == "unsupported"
+
+
+def test_text_urls_drop_trailing_backticks():
+    from citemind.providers.http_adapters import extract_text_urls
+    assert extract_text_urls("run `curl https://example.com/file.zip` now") == ["https://example.com/file.zip"]
