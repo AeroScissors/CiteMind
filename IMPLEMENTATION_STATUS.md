@@ -87,7 +87,8 @@ model, hosted deployment guide.
 ## Needs the project owner
 
 * **Provider keys.** Add `OPENAI_API_KEY`, `GEMINI_API_KEY` and/or
-  `PERPLEXITY_API_KEY` to `.env` to try the real adapters. With the default budget each audit
+  `PERPLEXITY_API_KEY` to `.env` (and as repository secrets for the
+  validation suite) to try the real adapters. With the default budget each audit
   makes up to 36 requests per enabled provider (12 prompts × 3 trials),
   which costs money. A price table is needed for cost figures.
 * **Switch analysis on for a deployment.** Put `NVIDIA_API_KEY` in the

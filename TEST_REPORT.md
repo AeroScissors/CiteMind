@@ -1,6 +1,6 @@
 # Test report
 
-Updated 2026-12-17 for commit `c211abd` on `develop`. Two kinds of run are
+Updated 2026-12-17 on `develop` (live NVIDIA pipeline figures below are for commit `c211abd`). Two kinds of run are
 reported here, and they are kept apart:
 
 * **Offline runs** use the deterministic mock answer provider, the labelled
@@ -11,9 +11,11 @@ reported here, and they are kept apart:
   The AI answers being analysed in those runs still come from the mock
   provider and are labelled simulated.
 
-**No real AI search provider (OpenAI, Gemini, Perplexity) was called and no
-real website was crawled.** Nothing here is a real search ranking, AI answer
-or citation observation.
+**No real AI search provider (OpenAI, Gemini, Perplexity) was called with a
+working key.** Nothing here is a real search ranking or retrieved citation.
+Phase 2 validation on 8 real websites, with real (Model only) answers from
+the NVIDIA model, is reported separately in
+[VALIDATION_REPORT.md](VALIDATION_REPORT.md).
 
 ## Summary
 
@@ -28,7 +30,11 @@ or citation observation.
 | GitHub Actions CI (`ci.yml`: backend, frontend, end-to-end) | CI | all three jobs pass on `c211abd` |
 | NVIDIA smoke test (`suite: smoke`) | Actions, live | 5 of 5 checks passed (run by the owner, then again on every full run) |
 | NVIDIA live pipeline test (`suite: full`, `python -m citemind.llm.live`) | Actions, live | 19 of 19 checks passed, no warnings (run 50079802286) |
-| Real OpenAI, Gemini, Perplexity calls | none | **not run** (no keys) |
+| Real-website validation (`suite: validation`, 8 sites) | Actions, live | 5 runs; all audits succeeded; details in VALIDATION_REPORT.md |
+| Fault tests (`python -m citemind.validation.faults`) | Actions, live | 9 of 9 passed in every run since `3e7af0b` |
+| Browser test on real audits (`frontend/e2e/realdata.spec.ts`) | Actions | see VALIDATION_REPORT.md section 1.8 |
+| Model benchmark (`suite: benchmark`) | Actions, live | Lightning 30B and Super VL 120B measured on 3 sites; Ultra 550B timed out |
+| Real OpenAI, Gemini, Perplexity calls | Actions, live | **only with invalid keys** (error handling); no working keys |
 
 ## Live NVIDIA pipeline test
 
@@ -113,13 +119,16 @@ in the project's shared folder (not in the repository).
   limits are not documented by NVIDIA and were not reached; behaviour under
   heavy load, pending (HTTP 202) results, which are not polled, and the two
   future models are untested.
-* **Real websites.** Only the local demo site was crawled. Crawling a real
-  site needs its owner's authorisation, recorded in the project.
+* **Real websites.** Covered in phase 2 (VALIDATION_REPORT.md): 8 public
+  sites crawled as a public visitor, within robots.txt, 2 seconds between
+  requests.
 * **Docker build on a normal network.** The images were built in a sandbox
   that needs a proxy certificate, using temporary copies of the Dockerfiles
   with that certificate added. The committed Dockerfiles were not built
   unmodified.
-* **Light and dark theme, responsive layout.** Implemented, not checked visually.
+* **Light and dark theme, responsive layout.** Measured by the real-data
+  browser test (page width at 390 px, theme switching); screenshots are in
+  the run artifacts, which were not inspected by eye.
 
 ## How to reproduce
 

@@ -1,7 +1,7 @@
 /** Renders untrusted data as text only (React escapes it; no HTML is injected). */
 export function JsonView({ value, className = "" }: { value: unknown; className?: string }) {
   return (
-    <pre className={`max-h-96 overflow-auto rounded-md border border-border bg-background p-3 font-mono text-[11px] leading-relaxed whitespace-pre-wrap break-words ${className}`}>
+    <pre className={`max-h-96 overflow-auto rounded-md border border-border bg-background p-3 font-mono text-[11px] leading-relaxed max-w-full min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere] ${className}`}>
       {typeof value === "string" ? value : JSON.stringify(value, null, 2)}
     </pre>
   );

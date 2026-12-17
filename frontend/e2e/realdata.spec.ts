@@ -117,6 +117,15 @@ test("every validation project shows genuine model answers with the right labels
       theme: document.documentElement.classList.contains("dark") ? "dark" : "light",
       // The widest elements that run past the screen edge, to find the cause.
       too_wide: Array.from(document.querySelectorAll("body *"))
+        .filter((el) => {
+          // Skip the off-screen navigation drawer and anything hidden: only what widens the page counts.
+          for (let e: Element | null = el; e; e = e.parentElement) {
+            const cs = getComputedStyle(e);
+            if (cs.position === "fixed" || cs.display === "none" || cs.visibility === "hidden") return false;
+          }
+          const r = el.getBoundingClientRect();
+          return r.width > 0 && r.left < window.innerWidth;
+        })
         .map((el) => ({ el, right: el.getBoundingClientRect().right }))
         .filter((x) => x.right > window.innerWidth + 1)
         .sort((a, b) => b.right - a.right)
