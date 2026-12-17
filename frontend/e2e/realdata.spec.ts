@@ -113,6 +113,13 @@ test("every validation project shows genuine model answers with the right labels
       scroll_width: document.documentElement.scrollWidth,
       viewport: window.innerWidth,
       theme: document.documentElement.classList.contains("dark") ? "dark" : "light",
+      // The widest elements that run past the screen edge, to find the cause.
+      too_wide: Array.from(document.querySelectorAll("body *"))
+        .map((el) => ({ el, right: el.getBoundingClientRect().right }))
+        .filter((x) => x.right > window.innerWidth + 1)
+        .sort((a, b) => b.right - a.right)
+        .slice(0, 3)
+        .map((x) => `${x.el.tagName.toLowerCase()}.${String(x.el.className).slice(0, 60)} right=${Math.round(x.right)} "${(x.el.textContent || "").trim().slice(0, 40)}"`),
     }));
   }
   await shot(page, `recommendations-mobile-${otherTheme}`);

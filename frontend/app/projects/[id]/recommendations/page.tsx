@@ -130,7 +130,7 @@ function RecCard({ r, projectId, onChanged }: { r: Recommendation; projectId: st
             </p>
             <Label htmlFor={`note-${r.id}`}>Note (optional)</Label>
             <Textarea id={`note-${r.id}`} value={note} onChange={(e) => setNote(e.target.value)} maxLength={2000} className="min-h-14" />
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <Button size="sm" disabled={busy} onClick={() => decide("approve")}>
                 Approve and start experiment
               </Button>
