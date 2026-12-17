@@ -16,13 +16,13 @@ from ..db import EMBEDDING_DIM
 def embed(text: str) -> list[float]:
     vec = [0.0] * EMBEDDING_DIM
     toks = content_tokens(text)
-    grams = toks + [f"{a}_{b}" for a, b in zip(toks, toks[1:])]
+    grams = toks + [f"{a}_{b}" for a, b in zip(toks, toks[1:], strict=False)]
     for g in grams:
-        h = int(hashlib.md5(g.encode()).hexdigest(), 16)
+        h = int(hashlib.md5(g.encode(), usedforsecurity=False).hexdigest(), 16)
         vec[h % EMBEDDING_DIM] += 1.0 if (h >> 8) & 1 else -1.0
     norm = math.sqrt(sum(v * v for v in vec)) or 1.0
     return [v / norm for v in vec]
 
 
 def cosine(a: list[float], b: list[float]) -> float:
-    return sum(x * y for x, y in zip(a, b))
+    return sum(x * y for x, y in zip(a, b, strict=False))

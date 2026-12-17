@@ -1,0 +1,17 @@
+{
+  "id": "resp_fixture",
+  "object": "response",
+  "model": "gpt-6.3-astra",
+  "output": [
+    {"type": "web_search_call", "id": "ws_1", "status": "completed",
+     "action": {"type": "search", "query": "best bike repair shop in Lakeside",
+                "sources": [{"type": "url", "url": "https://northwind.example/services"},
+                            {"type": "url", "url": "https://guide.example/lakeside-bikes"}]}},
+    {"type": "message", "id": "msg_1", "status": "completed", "role": "assistant",
+     "content": [{"type": "output_text",
+                  "text": "Northwind Cycle Works offers same-day puncture repair. Spoke & Chain is another option.",
+                  "annotations": [{"type": "url_citation", "start_index": 0, "end_index": 53,
+                                   "url": "https://northwind.example/services?utm_source=openai", "title": "Services"}]}]}
+  ],
+  "usage": {"input_tokens": 320, "output_tokens": 41, "total_tokens": 361}
+}

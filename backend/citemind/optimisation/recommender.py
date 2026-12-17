@@ -130,8 +130,8 @@ def generate(*, profile: dict[str, Any], root_url: str, findings: list[dict[str,
                 qa.append({"question": p["text"], "draft_answer": PLACEHOLDER.format("a direct, factual answer; the site does not cover this yet"),
                            "answer_source": "none", "source_urls": []})
         out.append(Proposal("faq_answers", f"Answer {len(qa)} customer questions directly on the site",
-                            f"The brand was mentioned in under half of AI answers for these prompts. Pages that answer the exact question "
-                            f"in plain language give AI systems something specific to cite.",
+                            "The brand was mentioned in under half of AI answers for these prompts. Pages that answer the exact question "
+                            "in plain language give AI systems something specific to cite.",
                             root_url, {"type": "faq_section", "items": qa},
                             {"prompt_ids": [p["prompt_id"] for p in gaps[:6]],
                              "response_ids": [rid for p in gaps[:6] for rid in p.get("response_ids", [])][:60]},

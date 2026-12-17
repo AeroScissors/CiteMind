@@ -590,7 +590,7 @@ def step_optimise(ctx: StepContext) -> dict[str, Any]:
     proposals = generate(profile=profile, root_url=normalise_root(ctx.project.website_url), findings=findings, pages=pages,
                          prompt_stats=prompt_stats, citation_domains=cdomains, competitor_gaps=gaps,
                          n_prompts=max(len(prompt_stats), 1))
-    scores = strategy_scores(ctx.db, ctx.project.id)
+    scores = strategy_scores(ctx.db, ctx.project.id, include_mock=ctx.run.uses_mock)
     created = []
     for p in proposals:
         prior = scores.get(p.strategy_key, 0.5)
@@ -598,7 +598,8 @@ def step_optimise(ctx: StepContext) -> dict[str, Any]:
         memories = recall(ctx.db, ctx.project.id, f"{STRATEGIES.get(p.strategy_key, '')} {p.title}",
                           kinds=["failed_approach", "experiment_outcome"], limit=3)
         related = [{"memory_id": m.id, "kind": m.kind, "similarity": round(sim, 3), "content": m.content[:200]}
-                   for m, sim in memories if sim > 0.35 and m.strategy_key == p.strategy_key]
+                   for m, sim in memories if sim > 0.35 and m.strategy_key == p.strategy_key
+                   and (ctx.run.uses_mock or not (m.data or {}).get("is_mock"))]
         penalty = 0.8 if any(m["kind"] == "failed_approach" for m in related) else 1.0
         if related:
             evidence["related_memory"] = related

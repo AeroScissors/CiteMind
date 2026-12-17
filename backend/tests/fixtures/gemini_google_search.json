@@ -1,0 +1,17 @@
+{
+  "candidates": [{
+    "content": {"role": "model", "parts": [{"text": "Northwind Cycle Works offers same-day puncture repair. Spoke & Chain is another option."}]},
+    "groundingMetadata": {
+      "webSearchQueries": ["bike repair Lakeside"],
+      "groundingChunks": [
+        {"web": {"uri": "https://vertexaisearch.cloud.google.com/grounding-api-redirect/AAA", "title": "northwind.example"}},
+        {"web": {"uri": "https://vertexaisearch.cloud.google.com/grounding-api-redirect/BBB", "title": "guide.example"}}
+      ],
+      "groundingSupports": [{"segment": {"startIndex": 0, "endIndex": 53,
+                                         "text": "Northwind Cycle Works offers same-day puncture repair."},
+                             "groundingChunkIndices": [0]}]
+    }
+  }],
+  "usageMetadata": {"promptTokenCount": 12, "candidatesTokenCount": 30, "totalTokenCount": 42},
+  "modelVersion": "gemini-3.8-flash"
+}

@@ -84,7 +84,7 @@ def validate_url(url: str, allow_hosts: set[str] | None = None, *, resolver=reso
         addresses: tuple[str, ...] = (str(literal),)
     except ValueError:
         if host in {"localhost"} and not host_allowed:
-            raise UnsafeURLError("localhost is not allowed")
+            raise UnsafeURLError("localhost is not allowed") from None
         addresses = resolver(host)
 
     if not host_allowed:

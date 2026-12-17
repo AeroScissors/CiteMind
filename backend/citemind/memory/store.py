@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import Float, select
 from sqlalchemy.orm import Session
 
 from ..models import MemoryRecord
@@ -25,7 +25,7 @@ def recall(db: Session, project_id: int, query: str, *, kinds: list[str] | None 
     if kinds:
         stmt = stmt.where(MemoryRecord.kind.in_(kinds))
     if db.bind is not None and db.bind.dialect.name == "postgresql":
-        dist = MemoryRecord.embedding.op("<=>")(q)  # pgvector cosine distance
+        dist = MemoryRecord.embedding.op("<=>", return_type=Float)(q)  # pgvector cosine distance
         rows = db.execute(stmt.add_columns(dist.label("d")).order_by(dist).limit(limit)).all()
         return [(r[0], 1 - float(r[1])) for r in rows]
     recs = db.scalars(stmt).all()

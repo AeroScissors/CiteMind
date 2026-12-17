@@ -29,9 +29,11 @@ def posterior_mean(stat: StrategyStat | None) -> float:
     return (1 + stat.successes) / (2 + stat.successes + stat.failures)
 
 
-def strategy_scores(db: Session, project_id: int) -> dict[str, float]:
+def strategy_scores(db: Session, project_id: int, *, include_mock: bool = True) -> dict[str, float]:
+    """Posterior mean per strategy. Evidence gathered with the mock provider
+    is left out when ranking for a real-provider run."""
     stats = db.scalars(select(StrategyStat).where(StrategyStat.project_id == project_id)).all()
-    return {s.strategy_key: posterior_mean(s) for s in stats}
+    return {s.strategy_key: posterior_mean(s) for s in stats if include_mock or not s.evidence_is_mock}
 
 
 def record_outcome(db: Session, project_id: int, key: str, outcome: str, *, is_mock: bool = False) -> StrategyStat:

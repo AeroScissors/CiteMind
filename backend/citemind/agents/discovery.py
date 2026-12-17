@@ -151,7 +151,7 @@ def discover(pages: list[dict[str, Any]], root_url: str, *, description: str = "
                 locations.append(a["name"])
     if location_hint:
         locations.insert(0, location_hint.strip())
-    locations = list(dict.fromkeys(l for l in locations if l))[:6]
+    locations = list(dict.fromkeys(loc for loc in locations if loc))[:6]
 
     texts = [" ".join(p.get("paragraphs") or [p.get("text", "")]) for p in pages]
     usps: list[str] = []
