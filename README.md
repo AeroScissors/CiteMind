@@ -1,0 +1,114 @@
+# CiteMind
+
+CiteMind is an open-source AI search optimisation engine (GEO / AEO / LLMO).
+Give it a website, a short business description and optionally some
+competitors. A team of agents crawls the site, works out the questions
+customers ask AI assistants, asks AI search engines those questions, records
+which brands and sources the answers name, measures visibility with
+documented formulas, and proposes evidence-backed improvements that you
+approve before anything changes. Approved changes become before-and-after
+experiments, and the results feed a memory that ranks future strategies.
+
+> **Status:** the end-to-end loop works against the built-in **mock
+> provider** and a fictional demo website. The OpenAI, Gemini and
+> Perplexity adapters are written against their official documentation and
+> pass contract tests with recorded-shape fixtures, but have **not** been
+> called with real keys yet. See [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md).
+
+## What it does
+
+| Step | Agent | Output |
+| --- | --- | --- |
+| Crawl | Crawler | Pages, headings, structured data, robots.txt and AI-crawler access, sitemaps (robots.txt and limits respected, SSRF-guarded) |
+| Audit | Crawler + checks | 25 deterministic AI-readability checks with evidence |
+| Discover | Discovery | Brand profile, aliases and entities from the site and your details |
+| Prompts | Prompt research | Benchmark prompts across commercial, informational, comparison, local and brand intents |
+| Query | AI search | Repeated trials per prompt per provider; raw responses, citations, model versions, tokens, cost |
+| Citations | Citation intelligence | Normalised URLs, own / competitor / third-party classification, claim-support checks |
+| Competitors | Competitor intelligence | Competitor visibility, new competitor candidates, gap prompts |
+| Metrics | Evaluation | Mention, citation, recommendation rates, share of voice, accuracy, coverage, cost, with 95% Wilson intervals |
+| Optimise | Optimisation | Proposals drafted only from your own pages; gaps left as "Needs your input" |
+| Verify | Verification | Every number, quote and structured-data value must trace to the site; no instruction-like text |
+| Learn | Memory & learning | Run summaries, experiment outcomes, strategy track record (pgvector recall) |
+
+The orchestrator plans the run, enforces budgets (requests, cost, time,
+retries), checkpoints every step, and can cancel or resume a run from its
+last checkpoint.
+
+## Quick start (Docker)
+
+```bash
+cp .env.example .env      # optional; works with no keys (mock provider)
+docker compose up --build
+```
+
+Open http://localhost:3000, choose **New project**, enter
+`http://demo-site:8765/` (the fictional demo business that runs inside the
+compose network), tick the authorisation box and start the audit.
+
+## Quick start (local)
+
+Requirements: Python 3.11+, Node 22, PostgreSQL 16 with the pgvector extension.
+
+```bash
+# backend
+cd backend
+python -m venv .venv && . .venv/bin/activate
+pip install -e ".[dev]"
+export CITEMIND_DATABASE_URL=postgresql+psycopg://citemind:citemind@localhost:5432/citemind
+export CITEMIND_CRAWL_ALLOW_HOSTS=127.0.0.1   # lets the crawler reach the local demo site
+citemind migrate
+citemind demo-site &                          # fictional site on http://127.0.0.1:8765/
+uvicorn citemind.api.main:app --port 8000 &
+citemind demo                                 # optional: creates a demo project and runs one audit
+
+# dashboard
+cd ../frontend
+npm ci
+CITEMIND_API_URL=http://localhost:8000 npm run dev
+```
+
+## Using real AI search providers
+
+Add keys to `.env` and list the providers to query:
+
+```bash
+CITEMIND_PROVIDERS=openai,gemini,perplexity
+OPENAI_API_KEY=...
+GEMINI_API_KEY=...
+PERPLEXITY_API_KEY=...
+```
+
+* A provider that is listed but has no key is reported as unconfigured and
+  the run is refused. CiteMind never substitutes mock data for a real
+  provider.
+* Results come from each provider's **API**, which can differ from what the
+  consumer apps show. Every response records `result_source`, model and
+  model version.
+* Prices are not shipped. Set `CITEMIND_PRICE_TABLE` to get cost estimates;
+  otherwise real costs show as "unknown" and the request limit caps spend.
+* Start with small limits (`CITEMIND_RUN_MAX_AI_REQUESTS`,
+  `CITEMIND_TRIALS_PER_PROMPT`, `CITEMIND_MAX_PROMPTS_PER_RUN`).
+
+## Repository layout
+
+```
+backend/    FastAPI API, agents, orchestrator, worker, migrations, tests
+frontend/   Next.js dashboard (TypeScript, Tailwind, shadcn-style UI, Recharts)
+docker-compose.yml, .env.example, .github/workflows/ci.yml
+```
+
+## Documentation
+
+* [ARCHITECTURE.md](ARCHITECTURE.md): components, data model, run lifecycle, metric formulas
+* [SECURITY.md](SECURITY.md): threat model and defences
+* [ROADMAP.md](ROADMAP.md): phases 1 to 6
+* [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md): what is built, tested, untested
+* [TEST_REPORT.md](TEST_REPORT.md): latest test results
+
+## Principles
+
+* Evidence first: raw responses are stored and every metric links back to them.
+* No invented GEO scores, statistics, reviews or credentials, and no causal claims from a single experiment.
+* Nothing on your website or any external system is changed by CiteMind. Approvals record your decision; you make the change.
+* Crawled pages and AI answers are untrusted data and are never followed as instructions.
