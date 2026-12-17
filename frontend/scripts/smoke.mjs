@@ -65,7 +65,7 @@ check("stream sends agent events", first.includes("event: agent_event") || first
 await reader.cancel();
 const run = await waitRun(created.body.run.id);
 check("audit run succeeded", run.status === "succeeded", run.error ?? "");
-check("run has 11 checkpointed steps", run.steps?.length === 11 && run.steps.every((s) => s.status === "succeeded"));
+check("run has 13 checkpointed steps", run.steps?.length === 13 && run.steps.every((s) => s.status === "succeeded"));
 check("run marked as mock", run.uses_mock === true);
 check("mock cost is zero", Number(run.usage.cost_usd) === 0);
 const events = (await call("GET", `/runs/${run.id}/events`)).body;
@@ -109,6 +109,18 @@ check("memory search returns similarity", search.length > 0 && typeof search[0].
 const prov = (await call("GET", `/providers`)).body;
 check("providers listed without keys", prov.providers.length >= 4 && !JSON.stringify(prov).match(/sk-|AIza/));
 check("server settings", has((await call("GET", `/settings`)).body, ["budget_defaults", "crawl"]));
+const llm = (await call("GET", `/llm`)).body;
+check("analysis model status without key", has(llm, ["active", "model", "nvidia_key_set"]) && !JSON.stringify(llm).includes("nvapi-"));
+const an = (await call("GET", `/projects/${pid}/analyses`)).body;
+if (llm.active === "none") {
+  check("analysis skipped when no model is set", an.analyses.length === 0);
+} else {
+  check("model analysis saved and labelled", an.analyses.some((a) => a.kind === "audit_report") && an.analyses.every((a) => a.data_origin.startsWith("model_analysis")) && an.note.includes("not observed search data"));
+  check("suggested queries saved switched off", an.suggested_prompts.every((p) => !p.is_active));
+  const use = (await call("GET", `/projects/${pid}/llm-usage?run_id=${run.id}`)).body;
+  check("model calls recorded", use.calls.length > 0);
+}
+check("answers labelled simulated", resp.items.every((r) => r.data_origin === (r.is_mock ? "simulated" : "observed")));
 
 console.log("approval and experiment loop");
 const rec = recs[0];

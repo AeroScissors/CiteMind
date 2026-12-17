@@ -137,7 +137,15 @@ export default function PromptsPage({ params }: { params: Promise<{ id: string }
                   <TD>
                     <Badge>{p.intent}</Badge>
                   </TD>
-                  <TD className="text-xs text-muted">{p.source}</TD>
+                  <TD className="text-xs text-muted">
+                    {p.source.startsWith("model_suggested") ? (
+                      <Badge tone={p.source.endsWith("_mock") ? "warning" : "accent"} title="Suggested by the analysis model, not a real user search">
+                        {p.source.endsWith("_mock") ? "mock model suggestion" : "model suggestion"}
+                      </Badge>
+                    ) : (
+                      p.source
+                    )}
+                  </TD>
                   <TD className="text-right tabular-nums">
                     {p.latest ? `${pct(p.latest.mention_rate)} (${p.latest.mentioned}/${p.latest.responses})` : <span className="text-muted">not run</span>}
                   </TD>

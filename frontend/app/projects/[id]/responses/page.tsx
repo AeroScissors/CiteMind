@@ -3,7 +3,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { Suspense, use, useMemo, useState } from "react";
 import { ExternalLink, JsonView } from "@/components/common/json-view";
-import { MockBadge, MockNotice, PageHeader } from "@/components/common/notices";
+import { MockNotice, OriginBadge, PageHeader } from "@/components/common/notices";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -65,7 +65,7 @@ function ResponseCard({ r }: { r: AIResponse }) {
           <span className="text-muted">{r.model_version ?? r.model}</span>
           <Badge>{r.result_source === "api" ? "API result" : r.result_source}</Badge>
           <span className="text-muted">trial {r.trial_index + 1}</span>
-          <MockBadge show={r.is_mock} />
+          <OriginBadge origin={r.data_origin ?? (r.is_mock ? "simulated" : "observed")} />
           {r.from_cache ? <Badge>cached</Badge> : null}
           {r.injection_flags.length ? <Badge tone="danger">injection-like text in answer</Badge> : null}
           <span className="ml-auto text-muted">{when(r.created_at)}</span>

@@ -10,6 +10,7 @@ import {
   Network,
   Search,
   Settings2,
+  Sparkles,
   Users,
 } from "lucide-react";
 import Link from "next/link";
@@ -24,6 +25,7 @@ const ITEMS = [
   { href: "/prompts", label: "Prompts", icon: Search },
   { href: "/competitors", label: "Competitors", icon: Users },
   { href: "/citations", label: "Citations", icon: Network },
+  { href: "/analysis", label: "Model analysis", icon: Sparkles },
   { href: "/recommendations", label: "Recommendations", icon: Lightbulb },
   { href: "/experiments", label: "Experiments", icon: FlaskConical },
   { href: "/memory", label: "Agent memory", icon: Brain },

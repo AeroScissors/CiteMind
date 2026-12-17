@@ -189,6 +189,7 @@ export interface AIResponse {
   from_cache: boolean;
   error: string | null;
   injection_flags: string[];
+  data_origin?: "observed" | "simulated";
   created_at: string;
   mentions: Mention[];
   citations: Citation[];
@@ -297,4 +298,62 @@ export interface ProviderStatus {
   key_env: string | null;
   enabled: boolean;
   usable: boolean;
+}
+
+export interface GroundingCheck {
+  check: string;
+  passed: boolean;
+  detail: string;
+}
+
+export interface Analysis {
+  id: number;
+  run_id: number;
+  kind: string;
+  provider: string;
+  model: string;
+  is_mock: boolean;
+  status: "ok" | "needs_review" | "failed" | "skipped";
+  content: Record<string, unknown>;
+  checks: GroundingCheck[];
+  error: string | null;
+  cached: boolean;
+  data_origin: "model_analysis" | "model_analysis_mock";
+  created_at: string;
+}
+
+export interface LLMCallRow {
+  id: number;
+  run_id: number | null;
+  task: string;
+  provider: string;
+  model: string;
+  status: string;
+  attempts: number;
+  prompt_tokens: number | null;
+  completion_tokens: number | null;
+  reasoning_tokens: number | null;
+  total_tokens: number | null;
+  latency_ms: number | null;
+  finish_reason: string | null;
+  error: string | null;
+  created_at: string;
+}
+
+export interface LLMStatus {
+  active: "nvidia" | "mock" | "none";
+  provider_setting: string;
+  nvidia_key_set: boolean;
+  model: string;
+  model_known: boolean;
+  model_status: string;
+  base_url: string;
+  json_mode: string;
+  thinking: boolean;
+  max_output_tokens: number;
+  max_concurrency: number;
+  requests_per_minute: number;
+  cache_ttl_hours: number;
+  reason: string | null;
+  docs_url: string;
 }

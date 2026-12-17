@@ -1,4 +1,4 @@
-import { FlaskConical, Info } from "lucide-react";
+import { FlaskConical, Info, Sparkles } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 
 export function MockNotice({ show = true }: { show?: boolean }) {
@@ -7,16 +7,48 @@ export function MockNotice({ show = true }: { show?: boolean }) {
     <div role="note" className="flex items-start gap-2 rounded-md border border-warning/40 bg-warning/10 p-3 text-xs text-warning">
       <FlaskConical className="mt-0.5 size-4 shrink-0" />
       <p>
-        <strong>Mock data.</strong> These results come from CiteMind&apos;s deterministic mock provider, not from a real AI search
-        engine. They show how the pipeline works and are not evidence about real visibility. Add an API key in the server
-        environment to query real providers.
+        <strong>Simulated data.</strong> These answers come from CiteMind&apos;s deterministic mock provider, not from a real AI
+        search engine. They show how the pipeline works and are not evidence about real visibility, rankings or citations.
+        Add an API key in the server environment to collect observed answers from real providers.
       </p>
     </div>
   );
 }
 
 export function MockBadge({ show }: { show: boolean }) {
-  return show ? <Badge tone="warning">Mock</Badge> : null;
+  return show ? (
+    <Badge tone="warning" title="Simulated by the mock provider, not observed from a real AI search engine">
+      Simulated
+    </Badge>
+  ) : null;
+}
+
+const ORIGIN: Record<string, { label: string; tone: "success" | "warning" | "accent"; title: string }> = {
+  observed: { label: "Observed", tone: "success", title: "Returned by a real provider API" },
+  simulated: { label: "Simulated", tone: "warning", title: "Produced by the mock provider" },
+  model_analysis: { label: "Model analysis", tone: "accent", title: "A language model's reading of the evidence, not search data" },
+  model_analysis_mock: { label: "Mock analysis", tone: "warning", title: "Produced by the mock analysis model" },
+};
+
+export function OriginBadge({ origin }: { origin?: string | null }) {
+  const o = origin ? ORIGIN[origin] : undefined;
+  return o ? (
+    <Badge tone={o.tone} title={o.title}>
+      {o.label}
+    </Badge>
+  ) : null;
+}
+
+export function ModelAnalysisNotice({ mock, text }: { mock: boolean; text: string }) {
+  return (
+    <div role="note" className="flex items-start gap-2 rounded-md border border-accent/40 bg-accent-soft p-3 text-xs text-accent">
+      <Sparkles className="mt-0.5 size-4 shrink-0" />
+      <p>
+        <strong>{mock ? "Mock model analysis." : "Model analysis."}</strong> {text}
+        {mock ? " This run used the labelled mock analysis model, so the text only shows the format." : ""}
+      </p>
+    </div>
+  );
 }
 
 export function Note({ children }: { children: React.ReactNode }) {
