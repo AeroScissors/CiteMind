@@ -24,7 +24,7 @@ from ..analysis.citations import citation_domain, classify, normalize_url
 from ..analysis.competitors import candidates_from_responses
 from ..analysis.mentions import BrandRef, detect_mentions
 from ..analysis.metrics import compute_run_metrics
-from ..analysis.stats import two_proportion_test
+from ..analysis.stats import compare_measurements
 from ..analysis.verification import Verifier, claim_for_url, claim_kind
 from ..audit.checks import run_audit
 from ..crawler.crawler import CrawledPage, Crawler, CrawlResult, normalise_root
@@ -726,19 +726,29 @@ def step_verify(ctx: StepContext) -> dict[str, Any]:
 
 
 # --------------------------------------------------------------------------- learn
-def _rate_for(ctx: StepContext, run_id: int, brand_id: int, metric: str, prompts: set[int], providers: set[str]) -> tuple[int, int]:
+def _rate_for(ctx: StepContext, run_id: int, brand_id: int, metric: str, prompts: set[int],
+              providers: set[str]) -> tuple[dict[int, tuple[int, int]], int]:
+    """Per prompt (hits, answers) for one metric in one run, and the number of
+    repeated rounds the run asked each prompt."""
     rs = ctx.db.scalars(select(AIResponse).where(AIResponse.run_id == run_id, AIResponse.error.is_(None))).all()
     rs = [r for r in rs if r.prompt_id in prompts and r.provider in providers]
     ids = [r.id for r in rs]
     if not ids:
-        return 0, 0
+        return {}, 0
     if metric == "citation_rate":
         hit = {c.response_id for c in ctx.db.scalars(select(Citation).where(
             Citation.response_id.in_(ids), Citation.classification == "own", Citation.origin != "provider_source")).all()}
     else:
         ms = ctx.db.scalars(select(BrandMention).where(BrandMention.response_id.in_(ids), BrandMention.brand_id == brand_id)).all()
-        hit = {m.response_id for m in ms if metric != "recommendation_rate" or m.recommended}
-    return len(hit), len(ids)
+        hit = {m.response_id for m in ms
+               if metric != "recommendation_rate" or (m.mention_class in ("recommended", "conditional")
+                                                      if m.mention_class else m.recommended)}
+    per: dict[int, list[int]] = {}
+    for r in rs:
+        h, n = per.setdefault(r.prompt_id, [0, 0])
+        per[r.prompt_id] = [h + (r.id in hit), n + 1]
+    rounds = len({r.trial_index for r in rs}) if rs else 0
+    return {k: (v[0], v[1]) for k, v in per.items()}, rounds
 
 
 def step_learn(ctx: StepContext) -> dict[str, Any]:
@@ -764,18 +774,13 @@ def step_learn(ctx: StepContext) -> dict[str, Any]:
     common = b_prompts & f_prompts
     results = {}
     for metric in ("brand_mention_rate", "citation_rate", "recommendation_rate"):
-        x1, n1 = _rate_for(ctx, base.id, own.id, metric, common, providers)
-        x2, n2 = _rate_for(ctx, ctx.run.id, own.id, metric, common, providers)
-        t = two_proportion_test(x1, n1, x2, n2)
-        results[metric] = {"baseline": x1 / n1 if n1 else None, "followup": x2 / n2 if n2 else None,
-                           "baseline_n": n1, "followup_n": n2, **t}
+        b_per, b_rounds = _rate_for(ctx, base.id, own.id, metric, common, providers)
+        f_per, f_rounds = _rate_for(ctx, ctx.run.id, own.id, metric, common, providers)
+        results[metric] = compare_measurements(b_per, f_per, base_rounds=b_rounds, new_rounds=f_rounds)
     target = results.get(exp.target_metric) or results["brand_mention_rate"]
-    if target["p_value"] is None or target["difference"] is None:
-        outcome = "inconclusive"
-    elif target["p_value"] < 0.05:
-        outcome = "improved" if target["difference"] > 0 else "worse"
-    else:
-        outcome = "inconclusive"
+    # The verdict comes from the prompt-cluster interval, not the z-test,
+    # because repeated answers to one prompt are not independent.
+    outcome = {"higher": "improved", "lower": "worse"}.get(target["verdict"], "inconclusive")
     versions_base = sorted({r.model_version or r.model for r in ctx.db.scalars(select(AIResponse).where(AIResponse.run_id == base.id)).all()})
     versions_new = sorted({r.model_version or r.model for r in ctx.db.scalars(select(AIResponse).where(AIResponse.run_id == ctx.run.id)).all()})
     caveats = ["An observed change shows correlation with the change you made, not proof that it caused it."]
@@ -785,6 +790,11 @@ def step_learn(ctx: StepContext) -> dict[str, Any]:
         caveats.append("These results come from the mock provider and are not evidence about real AI search.")
     if exp.result.get("evaluated_early"):
         caveats.append("Evaluated before the recommended discovery wait had passed.")
+    if target["verdict"] == "insufficient_data":
+        caveats.append("Too few prompts or repeated rounds to tell a change from normal variation: "
+                       + "; ".join(target["warnings"]))
+    elif target["warnings"]:
+        caveats.extend(target["warnings"])
     exp.result = {**exp.result, "metrics": results, "outcome": outcome, "common_prompts": sorted(common),
                   "providers": sorted(providers), "caveats": caveats, "model_versions": {"baseline": versions_base, "followup": versions_new}}
     exp.status = "evaluated"
@@ -794,7 +804,8 @@ def step_learn(ctx: StepContext) -> dict[str, Any]:
     kind = "experiment_outcome" if outcome != "worse" else "failed_approach"
     remember(ctx.db, ctx.project.id, kind,
              f"Strategy {exp.strategy_key} ({STRATEGIES.get(exp.strategy_key, '')}): {outcome}. "
-             f"{exp.target_metric} {target['baseline']} -> {target['followup']} (p={target['p_value']}). Hypothesis: {exp.hypothesis}",
+             f"{exp.target_metric} {target['baseline']} -> {target['followup']} (95% interval for the change "
+             f"{target['ci_low']} to {target['ci_high']}). Hypothesis: {exp.hypothesis}",
              strategy_key=exp.strategy_key, data={"outcome": outcome, "is_mock": is_mock}, run_id=ctx.run.id,
              experiment_id=exp.id)
     ctx.db.commit()
