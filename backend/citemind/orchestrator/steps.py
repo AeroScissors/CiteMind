@@ -51,6 +51,7 @@ from ..models import (
 )
 from ..optimisation.recommender import STRATEGIES, generate
 from ..optimisation.verifier import verify
+from ..providers import budgets
 from ..providers.base import ProviderError, ProviderNotConfigured
 from ..providers.http_adapters import extract_text_urls
 from ..providers.mock import MockContext
@@ -288,10 +289,12 @@ def step_ai_search(ctx: StepContext) -> dict[str, Any]:
 
     calls = errors = cached_n = 0
     stopped: str | None = None
+    limits = {p.id: budgets.limits_for(ctx.settings, p.id, ctx.budget) for p in providers}
+    provider_stopped: dict[str, str] = {}
     for prompt in prompts:
         for prov in providers:
             for trial in range(trials):
-                if (prompt.id, prov.id, trial) in done:
+                if (prompt.id, prov.id, trial) in done or prov.id in provider_stopped:
                     continue
                 ctx.check_cancel_and_time()
                 key = _cache_key(prov.id, prov.model, prompt.text, trial)
@@ -305,6 +308,12 @@ def step_ai_search(ctx: StepContext) -> dict[str, Any]:
                     ok, why = ctx.can_spend()
                     if not ok:
                         stopped = why
+                        break
+                    why = budgets.check(limits[prov.id], budgets.used_in_run(ctx.run.usage or {}, prov.id),
+                                        budgets.used_today(ctx.db, prov.id) if limits[prov.id] else budgets.Used())
+                    if why:
+                        provider_stopped[prov.id] = why
+                        ctx.emit("budget", f"Stopped asking {prov.id}: {why}", {"provider": prov.id}, level="warning")
                         break
                     data, from_cache = None, False
                     attempt = 0
@@ -357,6 +366,10 @@ def step_ai_search(ctx: StepContext) -> dict[str, Any]:
                                        search_calls=data.get("search_calls"), cost_usd=0.0 if from_cache else cost,
                                        cached=from_cache))
                 ctx.add_usage(cost=0.0 if from_cache else cost, cached=from_cache, is_mock=prov.is_mock)
+                if not from_cache:
+                    ctx.run.usage = budgets.record(ctx.run.usage, prov.id,
+                                                   tokens=(data.get("input_tokens") or 0) + (data.get("output_tokens") or 0),
+                                                   search_calls=data.get("search_calls") or 0, cost=cost)
                 calls += 0 if from_cache else 1
                 cached_n += 1 if from_cache else 0
                 ctx.db.commit()
@@ -367,6 +380,11 @@ def step_ai_search(ctx: StepContext) -> dict[str, Any]:
                 break
         if stopped:
             break
+    if provider_stopped:
+        u = ctx.usage()
+        u["provider_budget_stops"] = provider_stopped
+        ctx.run.usage = u
+        ctx.db.commit()
     if stopped:
         u = ctx.usage()
         u["budget_exhausted"] = stopped
@@ -383,7 +401,8 @@ def step_ai_search(ctx: StepContext) -> dict[str, Any]:
     ctx.run.usage = u
     ctx.db.commit()
     return {"calls": calls, "answers_by_origin": dict(origins), "cached": cached_n, "errors": errors, "skipped_providers": skipped,
-            "providers": [p.id for p in providers], "stopped": stopped}
+            "providers": [p.id for p in providers], "stopped": stopped, "provider_budget_stops": provider_stopped,
+            "provider_limits": limits}
 
 
 def _trim_raw(raw: dict[str, Any]) -> dict[str, Any]:

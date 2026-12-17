@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from ...config import get_settings
 from ...db import get_db
 from ...llm.service import llm_status
+from ...providers import budgets
 from ...providers.registry import provider_statuses
 
 router = APIRouter(tags=["system"])
@@ -21,7 +22,7 @@ def health(db: Session = Depends(get_db)):
 
 
 @router.get("/providers")
-def providers():
+def providers(db: Session = Depends(get_db)):
     """Provider status for the settings screen. Keys are never returned:
     only whether one is set."""
     s = get_settings()
@@ -30,6 +31,9 @@ def providers():
         d = asdict(st)
         d["enabled"] = st.id in s.provider_list
         d["usable"] = d["enabled"] and st.configured
+        d["limits"] = budgets.limits_for(s, st.id)
+        if d["limits"] and db is not None:
+            d["used_today"] = budgets.used_today(db, st.id).to_dict()
         out.append(d)
     return {"active": s.provider_list, "providers": out,
             "price_table_configured": sorted(s.prices.keys()),

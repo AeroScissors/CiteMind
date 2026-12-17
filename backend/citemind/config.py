@@ -67,6 +67,10 @@ class Settings(BaseSettings):
     # Prices are not shipped as defaults because they change; costs are
     # reported as unknown until configured.
     price_table: str = "{}"
+    # Per-provider request/token/search limits per run and per day, JSON
+    # provider id -> limits (see providers/budgets.py). Empty: the defaults
+    # for the paid providers apply.
+    provider_budgets: str = ""
 
     # Provider keys use their vendors' conventional names (no prefix).
     openai_api_key: str | None = Field(default=None, validation_alias="OPENAI_API_KEY")
@@ -92,6 +96,10 @@ class Settings(BaseSettings):
     # relies on the instructions alone. Output is schema-validated either way.
     llm_json_mode: str = "json_object"
     llm_thinking: bool = False
+    # Native tool calling in the planner: "auto" uses it only for models whose
+    # tool support was checked (llm/models.py); "on" tries it for any model
+    # (used by the benchmark); "off" always sends the evidence inline.
+    llm_tools: str = "auto"
     llm_cache_ttl_hours: int = 24
     run_max_llm_requests: int = 20
     run_max_llm_tokens: int = 200_000

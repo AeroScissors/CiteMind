@@ -66,6 +66,72 @@ def probe(settings, model: str, n: int = 3) -> dict[str, Any]:
     return out
 
 
+TOOL_SPEC = [{"type": "function", "function": {
+    "name": "get_metric", "description": "Return one observed visibility metric for the audited brand.",
+    "parameters": {"type": "object", "properties": {"name": {"type": "string", "enum": [
+        "brand_mention_rate", "citation_rate", "recommendation_rate"]}}, "required": ["name"],
+        "additionalProperties": False}}}]
+TOOL_VALUES = {"brand_mention_rate": 0.42, "citation_rate": 0.17, "recommendation_rate": 0.25}
+TOOL_Q = [("What is the brand's recommendation rate? Use the tool, then answer with the number.", "recommendation_rate"),
+          ("Look up the citation rate with the tool and tell me the value.", "citation_rate"),
+          ("Use the tool to get the brand mention rate and report it.", "brand_mention_rate")]
+
+
+def tool_probe(settings, model: str, rounds: int = 2) -> dict[str, Any]:
+    """Native tool calling, under the same settings for every model: does the
+    model call the declared tool with valid arguments, and does it use the
+    tool's result in its answer?"""
+    chat = NvidiaChat(api_key=settings.nvidia_api_key, model=model, base_url=settings.nvidia_base_url,
+                      timeout=settings.llm_timeout_seconds, max_retries=2, json_mode="prompt")
+    trials = []
+    for i in range(rounds):
+        for q, want in TOOL_Q:
+            if trials:
+                time.sleep(2.5)
+            t: dict[str, Any] = {"question": q, "expected_tool_arg": want}
+            msgs: list[dict[str, Any]] = [{"role": "user", "content": q}]
+            try:
+                r = chat.chat(msgs, tools=TOOL_SPEC, max_tokens=800, temperature=0.0, seed=7 + i)
+                t["latency_ms"] = [r.latency_ms]
+                calls = r.tool_calls or []
+                t["called"] = bool(calls)
+                args = None
+                if calls:
+                    try:
+                        args = json.loads(calls[0]["arguments"] or "{}")
+                    except ValueError:
+                        args = None
+                t["valid_arguments"] = isinstance(args, dict) and args.get("name") in TOOL_VALUES
+                t["right_argument"] = isinstance(args, dict) and args.get("name") == want
+                if calls and t["valid_arguments"]:
+                    msgs.append({"role": "assistant", "content": r.content or "", "tool_calls": [
+                        {"id": calls[0]["id"], "type": "function",
+                         "function": {"name": calls[0]["name"], "arguments": calls[0]["arguments"]}}]})
+                    msgs.append({"role": "tool", "tool_call_id": calls[0]["id"],
+                                 "content": json.dumps({"value": TOOL_VALUES[args["name"]]})})
+                    time.sleep(2.5)
+                    r2 = chat.chat(msgs, tools=TOOL_SPEC, max_tokens=800, temperature=0.0, seed=7 + i)
+                    t["latency_ms"].append(r2.latency_ms)
+                    val = TOOL_VALUES[args["name"]]
+                    text = r2.content or ""
+                    t["used_result"] = any(x in text for x in (str(val), f"{round(val * 100)}%",
+                                                               f"{round(val * 100)} %", f"{val * 100:.0f}"))
+                    t["answer"] = text[:300]
+                else:
+                    t["used_result"] = False
+                    t["answer"] = (r.content or "")[:300]
+            except LLMError as exc:
+                t["error"] = {"kind": exc.kind, "status": exc.status, "error": redact(str(exc))[:300]}
+            trials.append(t)
+    ok = [t for t in trials if "error" not in t]
+    def rate(k):
+        return round(sum(bool(t.get(k)) for t in ok) / len(ok), 3) if ok else None
+    return {"requests_planned": len(trials), "answered": len(ok), "errors": [t["error"] for t in trials if "error" in t],
+            "called_tool_rate": rate("called"), "valid_arguments_rate": rate("valid_arguments"),
+            "right_argument_rate": rate("right_argument"), "used_result_rate": rate("used_result"),
+            "trials": trials}
+
+
 def _reset(db, run: AgentRun, project: Project, priorities: dict[int, float]) -> None:
     run.started_at = utcnow()
     run.usage = {k: v for k, v in (run.usage or {}).items() if not k.startswith("llm_")}
@@ -86,7 +152,9 @@ def analyse_with(settings, model: str, run_id: int) -> dict[str, Any]:
     from ..orchestrator.analysis_steps import step_analyse, step_report
     from ..orchestrator.context import StepContext
 
-    sm = settings.model_copy(update={"llm_provider": "nvidia", "nvidia_model": model})
+    # Equivalent conditions: same stored run, same output cap, thinking and
+    # JSON settings, and native tool calling tried for every model.
+    sm = settings.model_copy(update={"llm_provider": "nvidia", "nvidia_model": model, "llm_tools": "on"})
     with SessionLocal() as db:
         run = db.get(AgentRun, run_id)
         project = db.get(Project, run.project_id)
@@ -128,6 +196,7 @@ def analyse_with(settings, model: str, run_id: int) -> dict[str, Any]:
 
 def summarise(model_runs: list[dict[str, Any]]) -> dict[str, Any]:
     tasks, lat, toks, failures, review, ok, attempts, entity_recall, entity_names = 0, [], 0, 0, 0, 0, 0, [], []
+    plans: list[dict[str, Any]] = []
     errors: dict[str, int] = {}
     for m in model_runs:
         for a in m["analyses"]:
@@ -145,6 +214,13 @@ def summarise(model_runs: list[dict[str, Any]]) -> dict[str, Any]:
             if c["status"] == "error":
                 key = (c["error"] or "error").split(":")[0][:60]
                 errors[key] = errors.get(key, 0) + 1
+        plan = next((a for a in m["analyses"] if a["kind"] == "plan"), None)
+        if plan is not None:
+            trace = (plan.get("content") or {}).get("tool_calls") or []
+            native = [t for t in trace if t.get("tool") != "all_tools_inline"]
+            plans.append({"native_calls": len(native), "fell_back_inline": any(t.get("tool") == "all_tools_inline"
+                                                                                for t in trace),
+                          "status": plan["status"]})
         ent = m.get("entity_score")
         if ent:
             entity_recall.append(ent["offerings"]["recall"] or 0.0)
@@ -161,6 +237,9 @@ def summarise(model_runs: list[dict[str, Any]]) -> dict[str, Any]:
         "entities_offerings_recall_mean": round(statistics.mean(entity_recall), 3) if entity_recall else None,
         "entities_name_correct": sum(entity_names), "entities_scored": len(entity_names),
         "wall_ms_total": sum(s.get("wall_ms", 0) for m in model_runs for s in m["steps"].values()),
+        "planner": {"runs": len(plans), "used_native_tools": sum(p["native_calls"] > 0 for p in plans),
+                    "fell_back_inline": sum(p["fell_back_inline"] for p in plans),
+                    "native_tool_calls": sum(p["native_calls"] for p in plans)},
     }
 
 
@@ -171,6 +250,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--prompts", type=int, default=5)
     ap.add_argument("--trials", type=int, default=1)
     ap.add_argument("--ground-truth", default=None)
+    ap.add_argument("--no-tool-probe", action="store_true")
     ap.add_argument("--json-out", required=True)
     args = ap.parse_args(argv)
     settings = get_settings()
@@ -193,6 +273,9 @@ def main(argv: list[str] | None = None) -> int:
         out["probes"][m] = probe(settings, m)
         print(json.dumps({"model": m, "ok": out["probes"][m]["ok"], "latency": out["probes"][m]["latency_ms"],
                           "errors": [e["kind"] for e in out["probes"][m]["errors"]]}), flush=True)
+        if out["probes"][m]["ok"] and not args.no_tool_probe:
+            out.setdefault("tool_probes", {})[m] = tp = tool_probe(settings, m)
+            print(json.dumps({"model": m, "tool_probe": {k: v for k, v in tp.items() if k != "trials"}}), flush=True)
     callable_models = [m for m in models if out["probes"][m]["ok"]]
 
     base = settings.model_copy(update={"llm_provider": "none"})

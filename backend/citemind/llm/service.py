@@ -177,7 +177,9 @@ class AnalysisRunner:
             self._record("plan", status="ok", result=ChatResult("", self.client.model, "stop", 0, 0, None, 0, 0))
             return value, trace
         m = info(self.client.model)
-        if m is not None and m.tools:
+        mode = getattr(self.settings, "llm_tools", "auto")
+        use_tools = mode == "on" or (mode == "auto" and m is not None and m.tools)
+        if use_tools:
             messages: list[dict[str, Any]] = [
                 {"role": "system", "content": f"{SYSTEM_RULES}\nTask: {task}\nWhen you have enough evidence, "
                                               f"reply with the final JSON object. {schema_prompt(schema)}"},

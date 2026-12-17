@@ -12,6 +12,14 @@ class CompetitorIn(BaseModel):
     domain: str | None = Field(default=None, max_length=255)
 
 
+class ProviderLimitsIn(BaseModel):
+    """Per-provider limits for one run. They can only tighten the server's
+    configured limits (see providers/budgets.py)."""
+    max_requests_per_run: int | None = Field(default=None, ge=0, le=2000)
+    max_tokens_per_run: int | None = Field(default=None, ge=0, le=10_000_000)
+    max_search_calls_per_run: int | None = Field(default=None, ge=0, le=5000)
+
+
 class BudgetIn(BaseModel):
     max_ai_requests: int | None = Field(default=None, ge=1, le=2000)
     max_cost_usd: float | None = Field(default=None, ge=0, le=500)
@@ -21,9 +29,14 @@ class BudgetIn(BaseModel):
     crawl_max_depth: int | None = Field(default=None, ge=0, le=6)
     trials_per_prompt: int | None = Field(default=None, ge=1, le=10)
     max_prompts: int | None = Field(default=None, ge=1, le=100)
+    provider_limits: dict[str, ProviderLimitsIn] | None = None
 
     def as_dict(self) -> dict:
-        return {k: v for k, v in self.model_dump().items() if v is not None}
+        d = {k: v for k, v in self.model_dump().items() if v is not None}
+        if "provider_limits" in d:
+            d["provider_limits"] = {p: {k: v for k, v in lim.items() if v is not None}
+                                    for p, lim in d["provider_limits"].items()}
+        return d
 
 
 class ProjectCreate(BaseModel):
