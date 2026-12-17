@@ -17,7 +17,11 @@ name: NVIDIA smoke test
 # model without web search (labelled "model only"), plus OpenAI, Gemini or
 # Perplexity only if that provider's key is already a repository secret.
 # "benchmark" runs the analysis steps with each listed NVIDIA model on
-# identical stored audits. Results are uploaded as workflow artifacts.
+# identical stored audits, and probes native tool calling. "phase3" audits
+# the sites of one split (tuning or holdout, never both) with fixed
+# questions asked several times, records the Phase 2 and Phase 3 view of the
+# same answers for hand-labelled scoring, then runs browser QA on that data.
+# Results are uploaded as workflow artifacts.
 #
 # Keys are passed only to the steps that need them and are never printed or
 # saved; the "Provider keys" step prints only whether each key is set.
@@ -25,9 +29,9 @@ on:
   workflow_dispatch:
     inputs:
       suite:
-        description: "smoke = connection checks; full = demo pipeline; validation = real websites + failure tests + browser QA; benchmark = NVIDIA model comparison"
+        description: "smoke = connection checks; full = demo pipeline; validation = real websites + failure tests + browser QA; benchmark = NVIDIA model comparison; phase3 = before/after evaluation on one split + browser QA"
         type: choice
-        options: [smoke, full, validation, benchmark]
+        options: [smoke, full, validation, benchmark, phase3]
         default: smoke
       sites:
         description: "validation/benchmark: comma-separated site ids, or all"
@@ -37,6 +41,15 @@ on:
         description: "benchmark: comma-separated NVIDIA model ids (blank = the three Nemotron models)"
         type: string
         default: ""
+      split:
+        description: "phase3: tuning (Phase 2 sites) or holdout (new sites and unseen questions)"
+        type: choice
+        options: [holdout, tuning]
+        default: holdout
+      rounds:
+        description: "phase3: times each question is asked"
+        type: string
+        default: "3"
 
 permissions:
   contents: read
@@ -352,3 +365,96 @@ jobs:
           echo "BEGIN benchmark.json"
           gzip -9c benchmark.json | base64 -w 4000
           echo "END benchmark.json"
+
+  phase3:
+    if: inputs.suite == 'phase3'
+    needs: smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: citemind
+          POSTGRES_PASSWORD: citemind
+          POSTGRES_DB: citemind
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U citemind -d citemind"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      CITEMIND_DATABASE_URL: postgresql+psycopg://citemind:citemind@localhost:5432/citemind
+      CITEMIND_LLM_PROVIDER: nvidia
+      CITEMIND_CRAWL_DELAY_SECONDS: "2"
+      CITEMIND_PROVIDERS: nvidia_chat
+      CITEMIND_API_URL: http://localhost:8000
+      NVIDIA_MODEL: nvidia/nemotron-3.5-lightning-30b-a3b
+      OUT: ${{ github.workspace }}/phase3-out
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: backend/pyproject.toml
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install backend and migrate
+        working-directory: backend
+        run: |
+          pip install -e ".[dev]"
+          citemind migrate
+          mkdir -p "$OUT"
+      - name: Evaluate one split with repeated rounds
+        working-directory: backend
+        env:
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
+          SPLIT: ${{ inputs.split }}
+          SITES: ${{ inputs.sites }}
+          ROUNDS: ${{ inputs.rounds }}
+        run: |
+          python -m citemind.validation.phase3 --split "$SPLIT" --sites "$SITES" --rounds "$ROUNDS" \
+            --json-out "$OUT/phase3-$SPLIT.json"
+      - name: Start API and dashboard on the stored real data
+        if: always()
+        run: |
+          (cd backend && nohup uvicorn citemind.api.main:app --port 8000 > "$OUT/api.log" 2>&1 &)
+          cd frontend
+          npm ci
+          npm run build
+          cp -r .next/static .next/standalone/.next/static
+          nohup node .next/standalone/server.js > "$OUT/web.log" 2>&1 &
+          npx --yes wait-on -t 60000 http-get://localhost:3000 http-get://localhost:8000/api/health
+      - name: Browser QA on genuine audit data
+        if: always()
+        working-directory: frontend
+        env:
+          REALDATA: "1"
+          REALDATA_SHOTS: ${{ github.workspace }}/phase3-out/screens
+        run: |
+          npx playwright install --with-deps chromium
+          npx playwright test e2e/realdata.spec.ts --reporter=list
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: phase3-results
+          path: phase3-out
+          retention-days: 30
+      - name: Results in the log (fallback copy)
+        if: always()
+        run: |
+          cd "$OUT"
+          for f in phase3-*.json screens/report.json; do
+            [ -f "$f" ] || continue
+            echo "::group::$f (gzip+base64)"
+            echo "BEGIN $f"
+            gzip -9c "$f" | base64 -w 4000
+            echo "END $f"
+            echo "::endgroup::"
+          done

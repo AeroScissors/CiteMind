@@ -42,9 +42,9 @@ def create_run(db: Session, project: Project, kind: str = "audit", *, settings: 
         raise ValueError(f"unknown workflow {kind!r}")
     settings = settings or get_settings()
     budget = settings.default_budget()
+    budget.setdefault("max_citation_fetches", 20)
     budget.update({k: v for k, v in (project.settings or {}).get("budget", {}).items() if k in budget})
     budget.update({k: v for k, v in (budget_overrides or {}).items() if k in budget})
-    budget.setdefault("max_citation_fetches", 20)
     provs = providers or settings.provider_list
     run = AgentRun(project_id=project.id, kind=kind, status="queued", plan=plan_for(kind), budget=budget,
                    usage={}, providers=provs, uses_mock="mock" in provs, experiment_id=experiment_id)

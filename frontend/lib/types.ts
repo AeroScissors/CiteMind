@@ -156,6 +156,10 @@ export interface Citation {
   support_status: string;
   support_score: number | null;
   support_detail: string | null;
+  /** verified | unsupported | broken | inaccessible | unchecked */
+  verification_status?: string;
+  http_status?: number | null;
+  verification?: { status: string; reason: string; claim?: string; claim_kind?: string; missing?: string[]; final_url?: string } | null;
   start_index: number | null;
   end_index: number | null;
 }
@@ -167,8 +171,44 @@ export interface Mention {
   count: number;
   list_rank: number | null;
   recommended: boolean;
+  /** recommended | conditional | negative_comparison | descriptive */
+  mention_class?: string;
+  match?: { form?: string; kind?: string; reason?: string; evidence?: string[] } | null;
   first_position: number | null;
   contexts: string[];
+}
+
+export interface OfferingEvidence {
+  url: string;
+  quote: string;
+  source: string;
+}
+
+export interface Offering {
+  name: string;
+  status: "proposed" | "confirmed" | "rejected";
+  confidence: "high" | "medium" | "low";
+  score: number;
+  evidence: OfferingEvidence[];
+}
+
+export interface OfferingsView {
+  brand_id: number | null;
+  proposed: Offering[];
+  confirmed: string[];
+  rejected: string[];
+  questions_use: { topics: string[]; basis: string };
+  note: string;
+  questions_retired?: number;
+}
+
+export interface Disclosure {
+  origin: string;
+  label: string;
+  sentence: string;
+  answers_by_origin: Record<string, number>;
+  sources: { provider: string; model: string; origin: string; label: string; answers: number; rounds: number }[];
+  warnings: string[];
 }
 
 export interface AIResponse {
@@ -238,6 +278,11 @@ export interface ExperimentMetric {
   difference: number | null;
   z: number | null;
   p_value: number | null;
+  ci_low?: number | null;
+  ci_high?: number | null;
+  verdict?: string;
+  warnings?: string[];
+  common_prompts?: number;
 }
 
 export interface Experiment {

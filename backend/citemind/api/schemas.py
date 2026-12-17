@@ -10,6 +10,8 @@ INTENTS = ("commercial", "informational", "comparison", "local", "brand")
 class CompetitorIn(BaseModel):
     name: str = Field(min_length=1, max_length=200)
     domain: str | None = Field(default=None, max_length=255)
+    # Other names the competitor goes by (abbreviations, former names).
+    aliases: list[str] = Field(default_factory=list, max_length=20)
 
 
 class ProviderLimitsIn(BaseModel):

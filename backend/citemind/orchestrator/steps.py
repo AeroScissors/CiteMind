@@ -221,6 +221,8 @@ def step_discovery(ctx: StepContext) -> dict[str, Any]:
             ctx.db.add(b)
         if isinstance(comp, dict) and comp.get("domain"):
             b.domain = _host("https://" + comp["domain"].removeprefix("https://").removeprefix("http://"))
+        if isinstance(comp, dict) and isinstance(comp.get("aliases"), list):
+            b.aliases = [str(a).strip() for a in comp["aliases"] if str(a).strip()][:20]
     ctx.db.commit()
     ctx.emit("finding", f"Identified the business as {profile.name}",
              {"category": profile.category, "services": profile.services[:5], "locations": profile.locations,

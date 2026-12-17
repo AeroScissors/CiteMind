@@ -1,7 +1,7 @@
 "use client";
 import { use, useMemo, useState } from "react";
 import { ExternalLink } from "@/components/common/json-view";
-import { PageHeader } from "@/components/common/notices";
+import { PageHeader, VerificationBadge } from "@/components/common/notices";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select } from "@/components/ui/input";
@@ -243,6 +243,7 @@ export default function CitationsPage({ params }: { params: Promise<{ id: string
                     </TD>
                     <TD className="max-w-md text-xs">{c.claim_text ?? <span className="text-muted">no claim span</span>}</TD>
                     <TD className="text-xs">
+                      <div className="mb-1"><VerificationBadge status={c.verification_status} reason={c.verification?.reason} /></div>
                       <Badge tone={c.support_status === "supported" ? "success" : c.support_status === "unsupported" ? "danger" : "neutral"}>
                         {c.support_status.replace(/_/g, " ")}
                         {c.support_score !== null ? ` ${Math.round(c.support_score * 100)}%` : ""}

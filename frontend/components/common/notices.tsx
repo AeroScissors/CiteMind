@@ -153,3 +153,61 @@ export function PageHeader({ title, description, actions }: { title: string; des
     </div>
   );
 }
+
+const MENTION_CLASS: Record<string, { label: string; tone: "success" | "accent" | "danger" | "neutral"; title: string }> = {
+  recommended: { label: "recommended", tone: "success", title: "The answer puts this brand forward as a choice." },
+  conditional: { label: "recommended if…", tone: "accent", title: "Recommended only for a stated need or kind of reader." },
+  negative_comparison: { label: "advised against", tone: "danger", title: "Ranked below another option or advised against." },
+  descriptive: { label: "mentioned only", tone: "neutral", title: "Named or described without being put forward." },
+};
+
+/** How an answer talks about a brand, from the backend's classifier. */
+export function MentionClassBadge({ value }: { value?: string | null }) {
+  const c = value ? MENTION_CLASS[value] : undefined;
+  return c ? (
+    <Badge tone={c.tone} title={c.title}>
+      {c.label}
+    </Badge>
+  ) : null;
+}
+
+const VERIFY: Record<string, { label: string; tone: "success" | "danger" | "warning" | "neutral"; title: string }> = {
+  verified: { label: "verified", tone: "success", title: "The page loads and says what the answer used it for." },
+  unsupported: { label: "unsupported", tone: "warning", title: "The page loads but does not back up the claim it was cited for." },
+  broken: { label: "broken link", tone: "danger", title: "The page does not exist (not found, unknown host, or a redirect to the home page)." },
+  inaccessible: { label: "inaccessible", tone: "neutral", title: "The page could not be read (blocked, sign-in, robots.txt, timeout or not a web page)." },
+  unchecked: { label: "not checked", tone: "neutral", title: "Not fetched (budget used up or a reserved test domain)." },
+};
+
+/** A citation's verification state. A page that loads is not counted as
+ * evidence unless it supports the claim. */
+export function VerificationBadge({ status, reason }: { status?: string | null; reason?: string | null }) {
+  const v = VERIFY[status ?? "unchecked"] ?? VERIFY.unchecked;
+  return (
+    <Badge tone={v.tone} title={reason ? `${v.title} ${reason}` : v.title}>
+      {v.label}
+    </Badge>
+  );
+}
+
+/** The data-origin statement, written by the application from stored
+ * metadata (never by the language model). */
+export function DisclosureNote({ disclosure }: { disclosure?: import("@/lib/types").Disclosure | null }) {
+  if (!disclosure || disclosure.origin === "none") return null;
+  return (
+    <div role="note" aria-label="Data origin" className="grid gap-1 rounded-md border border-border bg-surface-2 p-3 text-xs">
+      <p>
+        <strong>Data origin: {disclosure.label}.</strong> {disclosure.sentence}
+      </p>
+      {disclosure.sources.length ? (
+        <p className="text-muted">
+          Sources:{" "}
+          {disclosure.sources.map((s) => `${s.provider} (${s.model}, ${s.label}, ${s.answers} answers, ${s.rounds} round${s.rounds === 1 ? "" : "s"})`).join("; ")}
+        </p>
+      ) : null}
+      {disclosure.warnings.map((w) => (
+        <p key={w} className="text-warning">{w}</p>
+      ))}
+    </div>
+  );
+}

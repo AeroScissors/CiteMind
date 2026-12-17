@@ -35,7 +35,7 @@ export async function get<T = unknown>(path: string): Promise<T> {
   return (await parse(await fetch(`${API}${path}`, { cache: "no-store" }))) as T;
 }
 
-export async function send<T = unknown>(method: "POST" | "PATCH" | "DELETE", path: string, body?: unknown): Promise<T> {
+export async function send<T = unknown>(method: "POST" | "PATCH" | "PUT" | "DELETE", path: string, body?: unknown): Promise<T> {
   const res = await fetch(`${API}${path}`, {
     method,
     headers: body === undefined ? undefined : { "Content-Type": "application/json" },

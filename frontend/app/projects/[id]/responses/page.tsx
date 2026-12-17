@@ -3,7 +3,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { Suspense, use, useMemo, useState } from "react";
 import { ExternalLink, JsonView } from "@/components/common/json-view";
-import { AnswersNotice, OriginBadge, PageHeader } from "@/components/common/notices";
+import { AnswersNotice, MentionClassBadge, OriginBadge, PageHeader, VerificationBadge } from "@/components/common/notices";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -84,20 +84,25 @@ function ResponseCard({ r }: { r: AIResponse }) {
         )}
         <div className="flex flex-wrap gap-1.5 text-xs">
           {own ? (
-            <Badge tone="success">
-              your brand mentioned{own.list_rank ? `, ranked #${own.list_rank}` : ""}
-              {own.recommended ? ", recommended" : ""}
-            </Badge>
+            <>
+              <Badge tone="success" title={own.match?.reason ? `Matched “${own.match.form}”: ${own.match.reason}` : undefined}>
+                your brand mentioned{own.list_rank ? `, ranked #${own.list_rank}` : ""}
+              </Badge>
+              <MentionClassBadge value={own.mention_class ?? (own.recommended ? "recommended" : "descriptive")} />
+            </>
           ) : (
             <Badge tone="danger">your brand not mentioned</Badge>
           )}
           {r.mentions
             .filter((m) => !m.is_own)
             .map((m) => (
-              <Badge key={m.brand_id} tone="warning">
-                {m.brand}
-                {m.list_rank ? ` #${m.list_rank}` : ""}
-              </Badge>
+              <span key={m.brand_id} className="inline-flex items-center gap-1">
+                <Badge tone="warning">
+                  {m.brand}
+                  {m.list_rank ? ` #${m.list_rank}` : ""}
+                </Badge>
+                <MentionClassBadge value={m.mention_class} />
+              </span>
             ))}
         </div>
         {r.citations.length ? (
@@ -109,7 +114,7 @@ function ResponseCard({ r }: { r: AIResponse }) {
                   <Badge tone={c.classification === "own" ? "success" : c.classification === "competitor" ? "warning" : "neutral"}>{c.classification}</Badge>
                   <ExternalLink href={c.url}>{c.title || c.domain}</ExternalLink>
                   <span className="text-muted">{c.domain}</span>
-                  {c.support_status !== "unchecked" ? <Badge tone={c.support_status === "supported" ? "success" : c.support_status === "unsupported" ? "danger" : "neutral"}>{c.support_status}</Badge> : null}
+                  <VerificationBadge status={c.verification_status} reason={c.verification?.reason} />
                 </li>
               ))}
             </ol>

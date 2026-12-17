@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from ...agents.offerings import offerings_for_prompts
 from ...analysis.metrics import METRIC_DEFINITIONS
+from ...analysis.provenance import disclose
 from ...db import get_db
 from ...models import (
     AgentRun,
@@ -64,6 +65,10 @@ def overview(p: Project = Depends(project_or_404), db: Session = Depends(get_db)
     if run:
         snaps = db.scalars(select(MetricSnapshot).where(MetricSnapshot.run_id == run.id)).all()
         out["metrics"] = [S.metric(m) for m in snaps]
+        # Where the answers came from, decided from stored metadata only.
+        out["data_origin"] = disclose(db.scalars(select(AIResponse).where(AIResponse.run_id == run.id)).all())
+    else:
+        out["data_origin"] = disclose([])
     out["history"] = _history(db, p.id, ["brand_mention_rate", "citation_rate", "recommendation_rate", "share_of_voice"])
     out["open_approvals"] = db.scalar(select(func.count(ApprovalRequest.id)).where(
         ApprovalRequest.project_id == p.id, ApprovalRequest.status == "pending")) or 0
@@ -194,6 +199,7 @@ def _response_details(db: Session, rows: list[AIResponse]) -> dict[int, tuple[li
         b = brands.get(m.brand_id)
         out[m.response_id][0].append({"brand_id": m.brand_id, "brand": b.name if b else None, "is_own": bool(b and b.is_own),
                                       "count": m.count, "list_rank": m.list_rank, "recommended": m.recommended,
+                                      "mention_class": m.mention_class, "match": m.match,
                                       "first_position": m.first_position, "contexts": m.contexts})
     for c in db.scalars(select(Citation).where(Citation.response_id.in_(ids))).all():
         out[c.response_id][1].append(S.citation(c))

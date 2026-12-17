@@ -4,14 +4,16 @@ import Link from "next/link";
 import { use } from "react";
 import { RateBars, TrendChart } from "@/components/common/charts";
 import { MetricTile } from "@/components/common/metric-tile";
-import { AnswersNotice, Note, PageHeader, StatusBadge, runOrigins } from "@/components/common/notices";
+import { AnswersNotice, DisclosureNote, Note, PageHeader, StatusBadge, runOrigins } from "@/components/common/notices";
+import { OfferingsCard } from "@/components/common/offerings-card";
+import { RepeatsCard } from "@/components/common/repeats-card";
 import { RunAuditButton } from "@/components/common/run-button";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Empty, ErrorBox, Loading } from "@/components/ui/states";
 import { useApi } from "@/lib/hooks";
 import { byProvider, HEADLINE, overall, SECONDARY } from "@/lib/metrics";
-import type { Brand, Definitions, Metric, Project, Run } from "@/lib/types";
+import type { Brand, Definitions, Disclosure, Metric, Project, Run } from "@/lib/types";
 import { when } from "@/lib/utils";
 
 interface Overview {
@@ -23,6 +25,7 @@ interface Overview {
   definitions: Definitions;
   open_approvals: number;
   brands: Brand[];
+  data_origin?: Disclosure;
 }
 
 export default function OverviewPage({ params }: { params: Promise<{ id: string }> }) {
@@ -58,6 +61,7 @@ export default function OverviewPage({ params }: { params: Promise<{ id: string 
         origin={data.metrics_run?.answers_origin ?? (data.metrics_run?.uses_mock ? "simulated" : null)}
         origins={runOrigins(data.metrics_run)}
       />
+      <DisclosureNote disclosure={data.data_origin} />
 
       {data.latest_run ? (
         <Card className="flex flex-wrap items-center justify-between gap-3 p-4">
@@ -117,6 +121,7 @@ export default function OverviewPage({ params }: { params: Promise<{ id: string 
               </CardContent>
             </Card>
           </div>
+          <RepeatsCard metrics={[overall(metrics, "brand_mention_rate"), overall(metrics, "recommendation_rate")]} defs={defs} />
           {prov.length > 0 ? (
             <Card>
               <CardHeader>
@@ -130,6 +135,8 @@ export default function OverviewPage({ params }: { params: Promise<{ id: string 
           ) : null}
         </>
       )}
+
+      {data.brands.some((b) => b.is_own) ? <OfferingsCard projectId={id} /> : null}
 
       {data.open_approvals > 0 ? (
         <Card className="flex items-center justify-between gap-3 border-accent/40 p-4">

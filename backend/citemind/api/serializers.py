@@ -129,7 +129,8 @@ def citation(c: Citation) -> dict[str, Any]:
             "domain": c.domain, "title": c.title, "origin": c.origin, "classification": c.classification,
             "brand_id": c.brand_id, "claim_text": c.claim_text, "support_status": c.support_status,
             "support_score": c.support_score, "support_detail": c.support_detail,
-            "start_index": c.start_index, "end_index": c.end_index}
+            "verification_status": c.verification_status, "http_status": c.http_status,
+            "verification": c.verification, "start_index": c.start_index, "end_index": c.end_index}
 
 
 def response(r: AIResponse, *, mentions: list[dict] | None = None, citations: list[dict] | None = None,

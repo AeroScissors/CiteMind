@@ -55,6 +55,15 @@ test("every validation project shows genuine model answers with the right labels
     await page.goto(base);
     await expect(page.getByText("Real model, no web search.").first()).toBeVisible({ timeout: 30_000 });
     await expect(page.getByText("Simulated data.")).toHaveCount(0);
+    // Phase 3: the data-origin statement is written by the application from stored metadata.
+    const origin = page.getByLabel("Data origin");
+    await expect(origin).toBeVisible();
+    await expect(origin).toContainText("Data origin: Model only.");
+    row.data_origin = (await origin.textContent())?.trim().slice(0, 200);
+    // Offerings found on the site, for the owner to confirm.
+    const offerings = page.getByLabel("Confirm your offerings");
+    await expect(offerings).toBeVisible({ timeout: 30_000 });
+    row.offerings_listed = await offerings.getByRole("checkbox").count();
     row.overview = "ok";
 
     await page.goto(`${base}/runs`);
@@ -66,6 +75,20 @@ test("every validation project shows genuine model answers with the right labels
     await expect(page.getByText("Observed", { exact: true })).toHaveCount(0);
     await expect(page.getByText("Simulated", { exact: true })).toHaveCount(0);
     row.responses_labelled = await page.getByText("Model only").count();
+    // Each mention carries its kind, and each link its verification state; "HTTP 200" alone is never "verified".
+    row.mention_kinds = {
+      recommended: await page.getByText("recommended", { exact: true }).count(),
+      conditional: await page.getByText("recommended if…", { exact: true }).count(),
+      negative: await page.getByText("advised against", { exact: true }).count(),
+      descriptive: await page.getByText("mentioned only", { exact: true }).count(),
+    };
+    row.link_states = {
+      verified: await page.getByText("verified", { exact: true }).count(),
+      unsupported: await page.getByText("unsupported", { exact: true }).count(),
+      broken: await page.getByText("broken link", { exact: true }).count(),
+      inaccessible: await page.getByText("inaccessible", { exact: true }).count(),
+      unchecked: await page.getByText("not checked", { exact: true }).count(),
+    };
 
     await page.goto(`${base}/audit`);
     await expect(page.getByText(/GPTBot: (allowed|blocked)/).first()).toBeVisible({ timeout: 30_000 });

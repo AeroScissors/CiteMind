@@ -117,7 +117,8 @@ function ExperimentCard({ e, projectId, defs, onChanged }: { e: Experiment; proj
                 <TH className="text-right">Baseline</TH>
                 <TH className="text-right">Follow-up</TH>
                 <TH className="text-right">Change</TH>
-                <TH className="text-right">p-value</TH>
+                <TH className="text-right">95% interval</TH>
+                <TH>Verdict</TH>
               </tr>
             </THead>
             <TBody>
@@ -131,7 +132,10 @@ function ExperimentCard({ e, projectId, defs, onChanged }: { e: Experiment; proj
                     {pct(m.followup)} <span className="text-xs text-muted">n={m.followup_n}</span>
                   </TD>
                   <TD className="text-right tabular-nums">{m.difference === null ? "n/a" : `${m.difference >= 0 ? "+" : ""}${(m.difference * 100).toFixed(1)} pts`}</TD>
-                  <TD className="text-right tabular-nums">{m.p_value === null ? "n/a" : m.p_value.toFixed(3)}</TD>
+                  <TD className="text-right tabular-nums" title={m.p_value === null ? undefined : `z-test p=${m.p_value.toFixed(3)} (answers treated as independent)`}>
+                    {m.ci_low == null || m.ci_high == null ? "n/a" : `${(m.ci_low * 100).toFixed(1)} to ${(m.ci_high * 100).toFixed(1)} pts`}
+                  </TD>
+                  <TD className="text-xs">{(m.verdict ?? "n/a").replace(/_/g, " ")}</TD>
                 </tr>
               ))}
             </TBody>
