@@ -179,7 +179,7 @@ export default function RecommendationsPage({ params }: { params: Promise<{ id: 
           </Select>
         }
       />
-      <Note>A recommendation reaches you only after automatic verification: no invented numbers, reviews or credentials, every quoted sentence is found on your site, and the draft contains no instructions aimed at AI systems. Drafts that fail are kept under “Failed verification” with the reason.</Note>
+      <Note>A recommendation reaches you only after automatic verification: every number, quoted sentence and structured-data value must appear on your crawled site or in the details you gave, and the draft must contain no instruction-like text aimed at AI systems. Anything the site does not state is left as “Needs your input”. Drafts that fail are kept under “Failed verification” with the reason.</Note>
       {error ? <ErrorBox error={error} /> : null}
       {!data && !error ? <Loading /> : null}
       {data?.length === 0 ? <Empty title="Nothing here">Run an audit to get recommendations, or change the filter.</Empty> : null}
