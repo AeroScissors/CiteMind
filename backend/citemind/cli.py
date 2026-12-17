@@ -67,6 +67,11 @@ def cmd_demo(a: argparse.Namespace) -> None:
     print(f"demo project {pid}, run {rid}: {status}")
 
 
+def cmd_nvidia_smoke(a: argparse.Namespace) -> None:
+    from .llm.smoke import main as smoke_main
+    raise SystemExit(smoke_main(["--json-out", a.json_out] if a.json_out else []))
+
+
 def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(prog="citemind")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -81,6 +86,9 @@ def main(argv: list[str] | None = None) -> None:
     m.add_argument("--url", default="http://127.0.0.1:8765/", help="where the demo site is served")
     m.add_argument("--allow-real", action="store_true")
     m.set_defaults(fn=cmd_demo)
+    n = sub.add_parser("nvidia-smoke", help="live check of the NVIDIA NIM key and model (makes real requests)")
+    n.add_argument("--json-out", default=None)
+    n.set_defaults(fn=cmd_nvidia_smoke)
     a = ap.parse_args(argv)
     a.fn(a)
 

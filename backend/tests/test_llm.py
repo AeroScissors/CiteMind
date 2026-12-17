@@ -378,3 +378,47 @@ def test_mock_analysis_is_labelled(db, demo_site):
     assert rows and all(a.is_mock and a.provider == "mock" for a in rows)
     assert all(c.provider == "mock" and c.total_tokens in (0, None) for c in
                db.scalars(select(LLMCall).where(LLMCall.run_id == run.id)))
+
+
+# ----------------------------------------------------------------- smoke script
+@respx.mock
+def test_smoke_script_passes_and_never_prints_the_key(monkeypatch, capsys, tmp_path):
+    from citemind.llm import smoke
+    monkeypatch.setenv("NVIDIA_API_KEY", KEY)
+    monkeypatch.setenv("NVIDIA_BASE_URL", BASE)
+    reset_settings_cache()
+    respx.get(f"{BASE}/models").mock(return_value=httpx.Response(200, json={"data": [{"id": DEFAULT_MODEL}]}))
+    sse = 'data: {"choices": [{"delta": {"content": "ready"}}]}\n\ndata: [DONE]\n\n'
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        if body["stream"]:
+            return httpx.Response(200, content=sse.encode(), headers={"content-type": "text/event-stream"})
+        if body.get("response_format"):
+            return httpx.Response(200, json=completion('{"city": "Paris", "country": "France", "confident": true}'))
+        return httpx.Response(200, json=completion("ready"))
+
+    respx.post(f"{BASE}/chat/completions").mock(side_effect=answer)
+    out = tmp_path / "r.json"
+    assert smoke.main(["--json-out", str(out)]) == 0
+    printed = capsys.readouterr().out
+    assert "PASS structured_json" in printed and KEY not in printed and KEY not in out.read_text()
+
+
+@respx.mock
+def test_smoke_script_fails_on_bad_key(monkeypatch, capsys):
+    from citemind.llm import smoke
+    monkeypatch.setenv("NVIDIA_API_KEY", KEY)
+    monkeypatch.setenv("NVIDIA_BASE_URL", BASE)
+    reset_settings_cache()
+    respx.get(f"{BASE}/models").mock(return_value=httpx.Response(401))
+    respx.post(f"{BASE}/chat/completions").mock(return_value=httpx.Response(401, json={"detail": f"bad {KEY}"}))
+    assert smoke.main([]) == 1
+    printed = capsys.readouterr().out
+    assert "FAIL authentication" in printed and KEY not in printed
+
+
+def test_smoke_script_without_key(monkeypatch, capsys):
+    from citemind.llm import smoke
+    reset_settings_cache()
+    assert smoke.main([]) == 2 and "NVIDIA_API_KEY is not set" in capsys.readouterr().out
