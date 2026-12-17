@@ -41,6 +41,13 @@ class ProjectCreate(BaseModel):
     start_audit: bool = False
 
 
+class MonitoringIn(BaseModel):
+    """Scheduled monitoring runs (executed by the worker process only)."""
+    enabled: bool = False
+    interval_hours: int = Field(default=168, ge=6, le=24 * 90)
+    max_runs: int | None = Field(default=None, ge=1, le=500)
+
+
 class ProjectUpdate(BaseModel):
     name: str | None = Field(default=None, max_length=200)
     business_description: str | None = Field(default=None, max_length=5000)
@@ -51,6 +58,7 @@ class ProjectUpdate(BaseModel):
     competitors: list[CompetitorIn] | None = Field(default=None, max_length=20)
     confirm_authorised: bool | None = None
     budget: BudgetIn | None = None
+    monitoring: MonitoringIn | None = None
 
 
 class RunCreate(BaseModel):

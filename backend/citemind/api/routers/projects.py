@@ -39,6 +39,9 @@ def _apply(p: Project, body: ProjectCreate | ProjectUpdate) -> None:
         s["competitors"] = [c.model_dump() for c in body.competitors]
     if body.budget is not None:
         s["budget"] = {**s.get("budget", {}), **body.budget.as_dict()}
+    monitoring = getattr(body, "monitoring", None)
+    if monitoring is not None:
+        s["monitoring"] = monitoring.model_dump(exclude_none=True)
     p.settings = s
     if body.business_description is not None:
         p.business_description = body.business_description
