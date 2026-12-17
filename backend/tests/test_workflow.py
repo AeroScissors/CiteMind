@@ -153,3 +153,29 @@ def test_semantic_memory_recall_uses_pgvector(db, demo_site):
     db.commit()
     hits = recall(db, p.id, "FAQ schema on services page")
     assert hits[0][0].kind == "failed_approach" and hits[0][1] > hits[1][1]
+
+
+def test_only_audits_reuse_cached_answers(db, demo_site):
+    """Monitoring and experiment follow-ups must query afresh, or a follow-up
+    would just replay the baseline's answers."""
+    from datetime import timedelta
+
+    from citemind.models import BenchmarkPrompt, RequestCache
+
+    p = make_project(db, demo_site)
+    first, _ = run_audit(db, p)
+    model = db.scalars(select(AIResponse).where(AIResponse.run_id == first.id)).first().model
+    for pr in db.scalars(select(BenchmarkPrompt).where(BenchmarkPrompt.project_id == p.id)).all():
+        for trial in range(3):
+            db.merge(RequestCache(key=steps_mod._cache_key("mock", model, pr.text, trial), provider="mock", model=model,
+                                  response={"text": "CACHED ANSWER", "citations": [], "model": model},
+                                  expires_at=utcnow() + timedelta(hours=1)))
+    db.commit()
+    mon = engine.create_run(db, p, "monitor")
+    assert engine.execute_run(mon.id) == "succeeded"
+    db.expire_all()
+    mon_resps = db.scalars(select(AIResponse).where(AIResponse.run_id == mon.id)).all()
+    assert mon_resps and not any(r.from_cache or r.text == "CACHED ANSWER" for r in mon_resps)
+    again, status = run_audit(db, p)
+    assert status == "succeeded"
+    assert any(r.from_cache for r in db.scalars(select(AIResponse).where(AIResponse.run_id == again.id)).all())

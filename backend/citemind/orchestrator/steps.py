@@ -287,7 +287,9 @@ def step_ai_search(ctx: StepContext) -> dict[str, Any]:
                     continue
                 ctx.check_cancel_and_time()
                 key = _cache_key(prov.id, prov.model, prompt.text, trial)
-                cache = ctx.db.get(RequestCache, key)
+                # Monitoring and experiment follow-ups must observe AI search
+                # as it is now, so only audits reuse recent cached answers.
+                cache = ctx.db.get(RequestCache, key) if ctx.run.kind == "audit" else None
                 if cache is not None and _aware(cache.expires_at) > utcnow():
                     data = cache.response
                     from_cache = True

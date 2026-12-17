@@ -15,6 +15,7 @@ import re
 from typing import Any
 
 from ..agents.text import sentences
+from ..security.injection import detect_injection
 from .recommender import Proposal
 
 _NUM = re.compile(r"\b\d+(?:[.,]\d+)?%?")
@@ -71,6 +72,12 @@ def verify(p: Proposal, *, page_text_by_url: dict[str, str], allowed_values: set
     if change.get("type") == "robots_txt":
         bad = [ln for ln in str(change.get("add_rules", "")).splitlines() if not _ROBOTS_LINE.match(ln.strip())]
         checks.append({"check": "robots_syntax", "passed": not bad, "detail": bad[:3]})
+
+    # Drafts are built from crawled (untrusted) text: refuse any that carry
+    # instruction-like phrases aimed at AI systems.
+    texts = drafts + [s for s in _strings(change.get("json_ld") or {})] + [str(change.get("add_rules", ""))]
+    flags = sorted({f for t in texts for f in detect_injection(t)})
+    checks.append({"check": "no_injected_instructions", "passed": not flags, "detail": flags})
 
     passed = all(c["passed"] for c in checks)
     return {"passed": passed, "checks": checks}
