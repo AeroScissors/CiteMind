@@ -11,9 +11,11 @@
                      (step engine)   queued in Postgres for `citemind worker`
                           │
    crawl → audit → discovery → prompts → ai_search → citations → competitors
-         → metrics → optimise → verify → learn
-                          │
-        AI search adapters: mock | OpenAI | Gemini | Perplexity
+         → metrics → analyse → optimise → verify → report → learn
+                          │                    │
+        AI search adapters:            Analysis model:
+        mock | OpenAI | Gemini |       NVIDIA NIM (Nemotron) | labelled mock
+        Perplexity
 ```
 
 | Layer | Technology |
@@ -22,6 +24,7 @@
 | Data | SQLAlchemy 2 (typed), Alembic, PostgreSQL 16, pgvector |
 | Crawling | httpx with per-hop SSRF checks, BeautifulSoup + lxml, `urllib.robotparser`, optional Playwright rendering |
 | Agents | Python step functions run by a durable step engine |
+| Analysis model | NVIDIA NIM, OpenAI-compatible chat completions over httpx, Pydantic-validated JSON |
 | Worker | Same codebase (`citemind worker`), Postgres queue with `SELECT … FOR UPDATE SKIP LOCKED` |
 | Dashboard | Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS 4, shadcn-style components on Radix, Recharts, Lucide, SWR |
 | Delivery | Docker Compose, GitHub Actions |
@@ -29,9 +32,12 @@
 ## Why a step engine instead of LangGraph
 
 The brief suggested LangGraph or a justified alternative. CiteMind's
-pipeline is a fixed, auditable sequence of deterministic steps whose state
-already lives in PostgreSQL. No step needs an LLM to decide what happens
-next, and every decision must be reproducible and testable without one.
+pipeline is a fixed, auditable sequence of steps whose state already lives
+in PostgreSQL. The order of steps never depends on a model, and every run
+must be reproducible and testable without one. Where a model does plan (the
+report step's tool-calling loop), the loop is small, bounded and local to
+that step, so a graph framework would add a dependency without adding
+control.
 
 The engine (`backend/citemind/orchestrator/engine.py`) gives what LangGraph
 would have provided here:
@@ -63,12 +69,14 @@ can become a LangGraph node later if model-driven planning is added.
 | Competitor intelligence | `competitors` | `analysis/competitors.py` |
 | Evaluation | `metrics` | `analysis/metrics.py`, `analysis/stats.py` |
 | Optimisation | `optimise` | `optimisation/recommender.py` |
+| Analysis (NVIDIA NIM) | `analyse` | `orchestrator/analysis_steps.py`, `llm/*` |
 | Verification | `verify` | `optimisation/verifier.py` |
+| Report and planning (NVIDIA NIM) | `report` | `orchestrator/analysis_steps.py`, `llm/service.py` |
 | Memory & learning | `learn` | `memory/*` |
 
 Workflows (`orchestrator/steps.py`):
 
-* **audit:** all eleven steps.
+* **audit:** all thirteen steps.
 * **evaluation:** an experiment follow-up; same prompts and providers as the
   baseline, then compares the two runs.
 * **monitor:** scheduled re-measurement of the benchmark prompts.
@@ -92,6 +100,80 @@ queries, model and model version, tokens, latency, raw payload).
 Each response stores `result_source` ("api"), because API answers can
 differ from the consumer apps. A listed provider without a key makes the run
 fail validation; there is no silent fallback to mock.
+
+## Analysis model (NVIDIA NIM)
+
+`backend/citemind/llm/` holds the language-model layer.
+
+| Module | Role |
+| --- | --- |
+| `client.py` | `NvidiaChat`: chat completions, streaming, tool calls, `/models`; retries, backoff, rate and concurrency limits |
+| `structured.py` | JSON extraction, Pydantic validation, one repair round |
+| `tasks.py` | Schemas, prompts, grounding checks and labelled mock outputs for each task |
+| `service.py` | Client selection, per-run budget, cache, usage records, tool-calling planner |
+| `models.py` | Known model ids and the limits checked for each |
+| `smoke.py` | Live check used by the manual GitHub Actions workflow |
+
+**Checked against NVIDIA's documentation on 17 Dec 2026** (build.nvidia.com
+model page, docs.api.nvidia.com API reference, NIM 2.0 get-started guide
+for Nemotron 3.5 Lightning, NIM structured-generation guide):
+
+* Base URL `https://integrate.api.nvidia.com/v1`, `POST /chat/completions`,
+  `Authorization: Bearer $NVIDIA_API_KEY`.
+* Model `nvidia/nemotron-3.5-lightning-30b-a3b`: 30B mixture-of-experts with
+  3B active parameters, 1M-token context, tool calling and structured output
+  listed as supported.
+* Hosted request limits: `temperature` greater than 0 and at most 1,
+  `max_tokens` up to 32768, `stream` defaults to true (so CiteMind always
+  sends it), `seed` accepted.
+* Thinking is on by default; CiteMind turns it off with
+  `chat_template_kwargs: {"enable_thinking": false}` unless
+  `CITEMIND_LLM_THINKING=true`. Reasoning arrives in
+  `message.reasoning_content` (hosted) or `message.reasoning` (self-hosted)
+  and is kept out of the answer; stray `<think>` blocks are stripped.
+* JSON mode is `response_format: {"type": "json_object"}`; schema-guided
+  decoding differs between NIM versions, so CiteMind validates with its own
+  schemas and, if a server rejects `response_format`, retries once without it.
+* HTTP 202 means the result is pending under an `NVCF-REQID`; CiteMind
+  reports it as an error and does not poll or re-send. `GET /models` is not in
+  the hosted reference, so the smoke test treats it as optional. Rate limits
+  are not documented, so the client limits itself
+  (`CITEMIND_LLM_REQUESTS_PER_MINUTE`, `CITEMIND_LLM_MAX_CONCURRENCY`).
+
+**Tasks.** `analyse` runs entity extraction, query suggestion, content-gap
+detection and citation-source reading. `report` writes the audit report and
+then plans with tool calls to four read-only functions (`get_metrics`,
+`get_findings`, `get_recommendations`, `get_content_gaps`). Unknown tools are
+refused, undeclared or out-of-enum arguments are dropped, results are
+truncated, and the loop stops after four rounds; if the model never answers
+with tools it is given all tool outputs at once. The plan can only raise the
+priority of existing recommendations by 10%; it cannot approve, change or
+create anything.
+
+**Grounding.** After schema validation each task's output is checked against
+stored evidence and anything unsupported is removed or flagged
+(`needs_review`): facts need a quote found on that page; gaps must cite real
+benchmark prompt ids and crawled URLs; citation notes must name observed
+domains; numbers must appear in the input data (fractions may be written as
+percentages); ranking, "top N" and AI Overview claims are flagged because
+CiteMind never observes them; instruction-like text is dropped.
+
+**Data origins.** Answers from the mock provider are `simulated`; answers
+from real provider APIs are `observed`; anything the analysis model writes is
+`model_analysis` (or `model_analysis_mock`). The API returns a `data_origin`
+field on responses, metrics and analyses, and model suggestions are stored
+as prompts with source `model_suggested`, switched off until you turn them on.
+
+**Cost control and records.** Each run has `max_llm_requests` and
+`max_llm_tokens`; reaching either stops the remaining analysis tasks while the
+run itself finishes. Identical requests (same provider, model, task, schema
+version and input) are cached for `CITEMIND_LLM_CACHE_TTL_HOURS`. Every call is
+stored in `llm_calls` with status, attempts, prompt/completion/reasoning
+tokens, latency and finish reason; run usage totals are on the run.
+
+**Switching models.** `NVIDIA_MODEL` takes any model id the endpoint serves.
+Known ids get their checked output cap; unknown ids run without a cap and the
+settings screen says so. `NVIDIA_BASE_URL` can point at a self-hosted NIM.
 
 ## Metrics
 
@@ -140,7 +222,8 @@ code or retrain models.
 
 ## Data model
 
-22 tables (`backend/citemind/models.py`, migration `0001`): projects,
+24 tables (`backend/citemind/models.py`, migrations `0001` and `0002`):
+analyses and llm_calls (model analysis output and every model call), projects,
 websites, pages, brands, benchmark_prompts, agent_runs, agent_steps,
 agent_events, ai_responses, brand_mentions, citations, audit_findings,
 recommendations, approval_requests, experiments, metric_snapshots,

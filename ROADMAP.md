@@ -53,6 +53,22 @@ for the detail behind each line.
   semantic recall with pgvector
 * Scheduled monitoring runs (opt-in, interval and run cap)
 
+## Analysis model on NVIDIA NIM (done, live calls untested)
+
+* Nemotron 3.5 Lightning through NVIDIA NIM's OpenAI-compatible API, model set
+  by `NVIDIA_MODEL`, key on the server only
+* Entity extraction, query suggestions, content gaps, citation-source reading,
+  audit report and a tool-calling plan, each with schema validation and
+  grounding against stored evidence
+* Retries, backoff, rate and concurrency limits, per-run request and token
+  budgets, caching of identical requests, token and latency records
+* Manual GitHub Actions smoke test for the key and model. **Not run yet.**
+* Next: run the smoke test, then measure how often each task needs a repair
+  or is flagged for review on real sites; check limits for Nemotron 3.5 Super
+  VL and Nemotron 3 Ultra before switching; poll pending (202) results;
+  optionally use the model for brand-mention and claim-support checks, with
+  the current deterministic checks kept as the reference
+
 ## Phase 6: Production hardening and integrations (not started)
 
 * DNS pinning between the SSRF check and the connection (today the check

@@ -13,7 +13,10 @@ experiments, and the results feed a memory that ranks future strategies.
 > provider** and a fictional demo website. The OpenAI, Gemini and
 > Perplexity adapters are written against their official documentation and
 > pass contract tests with recorded-shape fixtures, but have **not** been
-> called with real keys yet. See [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md).
+> called with real keys yet. The **NVIDIA NIM** analysis model
+> (Nemotron 3.5 Lightning) is tested against a mocked endpoint; the live
+> check is the manual *NVIDIA smoke test* workflow, which has not been run
+> yet. See [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md).
 
 ## What it does
 
@@ -27,8 +30,10 @@ experiments, and the results feed a memory that ranks future strategies.
 | Citations | Citation intelligence | Normalised URLs, own / competitor / third-party classification, claim-support checks |
 | Competitors | Competitor intelligence | Competitor visibility, new competitor candidates, gap prompts |
 | Metrics | Evaluation | Mention, citation, recommendation rates, share of voice, accuracy, coverage, cost, with 95% Wilson intervals |
+| Analyse | Analysis model (NVIDIA NIM) | Quoted facts from the site, suggested search queries (saved switched off), content gaps tied to benchmark prompts, a reading of citation sources |
 | Optimise | Optimisation | Proposals drafted only from your own pages; gaps left as "Needs your input" |
 | Verify | Verification | Every number, quote and structured-data value must trace to the site; no instruction-like text |
+| Report | Analysis model (NVIDIA NIM) | Audit report for the owner and a plan for the next run, using read-only tool calls over the stored evidence |
 | Learn | Memory & learning | Run summaries, experiment outcomes, strategy track record (pgvector recall) |
 
 The orchestrator plans the run, enforces budgets (requests, cost, time,
@@ -90,12 +95,51 @@ PERPLEXITY_API_KEY=...
 * Start with small limits (`CITEMIND_RUN_MAX_AI_REQUESTS`,
   `CITEMIND_TRIALS_PER_PROMPT`, `CITEMIND_MAX_PROMPTS_PER_RUN`).
 
+## Analysis model (NVIDIA NIM)
+
+CiteMind uses NVIDIA NIM's OpenAI-compatible API for its language-model
+work: content analysis, entity extraction, query suggestions, content gaps,
+citation reading, the audit report and run planning.
+
+```bash
+NVIDIA_API_KEY=nvapi-...                      # server side only
+NVIDIA_MODEL=nvidia/nemotron-3.5-lightning-30b-a3b
+NVIDIA_BASE_URL=https://integrate.api.nvidia.com/v1
+CITEMIND_LLM_PROVIDER=auto                    # auto | nvidia | mock | none
+```
+
+* With `auto` and no key, the analyse and report steps are skipped and the
+  rest of the run works as before. `mock` gives a labelled stand-in for demos.
+* Every output is validated against a schema, repaired at most once, then
+  checked against the stored evidence: facts need a quote that is on the
+  page, gaps must point at real benchmark prompts, numbers must appear in the
+  data, and ranking or AI Overview claims are flagged because CiteMind never
+  observes them.
+* Model output is labelled **model analysis**. It is never counted as
+  observed search data, and suggested queries are not real user searches.
+* Calls are retried with exponential backoff (honouring `Retry-After`),
+  limited per minute and in parallel, capped per run by requests and tokens,
+  cached when identical, and logged with tokens and latency.
+* Switch models with `NVIDIA_MODEL`. Other Nemotron models
+  (`nemotron-3.5-super-vl-120b-a12b`, `nemotron-3-ultra-550b-a55b`) are listed
+  for later; their limits have not been checked yet.
+
+Check a key and model with real requests (about four short completions):
+
+```bash
+cd backend && python -m citemind.llm.smoke     # or: citemind nvidia-smoke
+```
+
+On GitHub, run **Actions > NVIDIA smoke test > Run workflow**. It uses the
+`NVIDIA_API_KEY` repository secret and prints only pass/fail, latency and
+token counts.
+
 ## Repository layout
 
 ```
 backend/    FastAPI API, agents, orchestrator, worker, migrations, tests
 frontend/   Next.js dashboard (TypeScript, Tailwind, shadcn-style UI, Recharts)
-docker-compose.yml, .env.example, .github/workflows/ci.yml
+docker-compose.yml, .env.example, .github/workflows/ (ci.yml, nvidia-smoke-test.yml)
 ```
 
 ## Documentation
@@ -112,3 +156,4 @@ docker-compose.yml, .env.example, .github/workflows/ci.yml
 * No invented GEO scores, statistics, reviews or credentials, and no causal claims from a single experiment.
 * Nothing on your website or any external system is changed by CiteMind. Approvals record your decision; you make the change.
 * Crawled pages and AI answers are untrusted data and are never followed as instructions.
+* Simulated answers (mock provider), observed answers (real provider APIs) and model analysis are labelled separately everywhere.
