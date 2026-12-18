@@ -36,7 +36,7 @@ SECTION = re.compile(r"/(?:services?|products?|solutions|shop|store|collections?
 SECTION_H1 = re.compile(r"^(?:our|what we|all|browse|explore)?\s*(?:services?|products?|solutions|offer|offers|do|"
                         r"courses?|programmes?|menu|treatments?|plans?|pricing|accounts?|range|collections?)\b", re.I)
 OFFER_VERB = re.compile(
-    r"\b(?:we|they|it|you can)\s+(?:also\s+)?(?:offer|provide|sell|make|design|build|deliver|run|publish|produce|"
+    r"\b(?:we|they|it)\s+(?:also\s+)?(?:offer|provide|sell|make|design|build|deliver|run|publish|produce|"
     r"supply|create|teach|serve|repair|fix|service|install|fit|clean|host|cater|train|ship|stock|bake|brew|roast|"
     r"specialise in|specialize in|help (?:you|people|businesses|customers) (?:to )?)\s+"
     r"(?P<obj>[^.;:!?]{3,140})", re.I)

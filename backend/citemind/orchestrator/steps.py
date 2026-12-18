@@ -35,6 +35,7 @@ from ..memory.store import recall, remember
 from ..models import (
     AgentRun,
     AIResponse,
+    Analysis,
     ApprovalRequest,
     AuditFinding,
     BenchmarkPrompt,
@@ -180,11 +181,25 @@ def step_audit(ctx: StepContext) -> dict[str, Any]:
 KEEP_ENTITY_KEYS = ("confirmed_offerings", "rejected_offerings", "context", "exclude")
 
 
+def _model_category(ctx: StepContext) -> str:
+    """The category the real analysis model read in this project's latest audit (never the mock)."""
+    a = ctx.db.scalar(select(Analysis).where(Analysis.project_id == ctx.project.id, Analysis.kind == "entities",
+                                             Analysis.is_mock.is_(False), Analysis.status.in_(("ok", "needs_review")))
+                      .order_by(Analysis.id.desc()).limit(1))
+    cat = " ".join(str((a.content or {}).get("category") or "").split()) if a else ""
+    # Model text, not a quote from the site: keep it short and free of instructions before prompts use it.
+    return cat if cat and len(cat.split()) <= 6 and not detect_injection(cat) else ""
+
+
 def step_discovery(ctx: StepContext) -> dict[str, Any]:
     pages = [_page_dict(p) for p in _pages(ctx) if p.status_code == 200]
     s = ctx.project.settings or {}
     profile = discover(pages, ctx.project.website_url, description=ctx.project.business_description or "",
                        name_hint=s.get("brand_name"), category_hint=s.get("category"), location_hint=s.get("location"))
+    if not profile.category:
+        cat = _model_category(ctx)
+        if cat:
+            profile.category, profile.sources["category"] = cat, "model analysis of an earlier audit"
     own = ctx.db.scalar(select(Brand).where(Brand.project_id == ctx.project.id, Brand.is_own.is_(True)))
     if own is None:
         clash = ctx.db.scalar(select(Brand).where(Brand.project_id == ctx.project.id, Brand.name == profile.name))

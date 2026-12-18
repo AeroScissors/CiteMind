@@ -21,6 +21,7 @@ GENERIC_HEADINGS = {
 }
 _SEP = re.compile(r"\s+[|\-–—:·•]\s+")
 _SUFFIX = re.compile(r"\b(ltd|limited|inc|llc|llp|plc|pvt|gmbh|co)\.?$", re.I)
+_LEGAL = re.compile(r"\b(?:registered|authori[sz]ed|regulated|trade ?marks?|incorporated|company number)\b", re.I)
 USP_CUES = re.compile(
     r"\b(only|first|award|certified|accredited|licensed|guarantee|warranty|since \d{4}|\d+\+? years|family[- ]owned|free (?:delivery|shipping|consultation|quote)|same[- ]day|24/7|independent|official)\b",
     re.I,
@@ -167,11 +168,16 @@ def discover(pages: list[dict[str, Any]], root_url: str, *, description: str = "
     if category:
         sources["category"] = "user"
     else:
-        category = _category_from_text([desc] + [" ".join((p.get("paragraphs") or [])[:3]) for p in pages[:3]], name)
+        # The home page first, every block of it: its opening blocks are often navigation menus. Blocks stay
+        # separate because menus have no full stops and would run into the sentence after them.
+        texts = [desc, *(home.get("paragraphs") or [])]
+        texts += [t for p in pages[:3] if p is not home for t in (p.get("paragraphs") or [])[:3]]
+        category = _category_from_text(texts, name)
+        top = next((o.name for o in found if o.confidence == "high"), "")
         if category:
             sources["category"] = "site sentence"
-        elif services:
-            category, sources["category"] = services[0], "first offering"
+        elif top:  # a medium-confidence offering is too weak to name the whole business
+            category, sources["category"] = top, "first offering"
 
     keywords = top_terms([desc] + [p.get("title") or "" for p in pages] + [h["text"] for p in pages for h in p.get("headings") or []], 15)
 
@@ -182,12 +188,13 @@ def discover(pages: list[dict[str, Any]], root_url: str, *, description: str = "
 
 
 def _category_from_text(texts: list[str], name: str) -> str:
-    """The noun phrase in "<Name> is a ..." on the site, if there is one."""
+    """The noun phrase in "<Name> is a ..." on the site, if there is one. Legal footers ("Acme Ltd is a
+    company registered in ...") say what the business is in law, not what it does."""
     words = {w.lower() for w in name.split()}
     for t in texts:
         for sent in sentences(t or ""):
             m = IS_A.match(sent)
-            if m and words & {w.lower() for w in m.group("subj").split()}:
+            if m and not _LEGAL.search(sent) and words & {w.lower() for w in m.group("subj").split()}:
                 c = _clean_phrase(m.group("obj"), words)
                 if c and len(c.split()) <= 5:
                     return c
