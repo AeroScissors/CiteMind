@@ -224,9 +224,29 @@ def test_grounding_drops_unsupported_claims():
         T.SimQuery(text="who repairs e-bikes in lakeside?", intent="local")]), [], 8)
     assert [x["text"] for x in q] == ["Who repairs e-bikes in Lakeside?"]
 
-    gaps, _ = T.ground_gaps(T.GapsOut(gaps=[T.Gap(topic="x", why="y", prompt_ids=[1, 999], suggestion="faq",
-                                                  target_url="https://elsewhere.example/")]), {1}, {"https://shop.example/"})
+    gaps, _ = T.ground_gaps(T.GapsOut(gaps=[T.Gap(topic="Puncture prices", why="y", prompt_ids=[1, 999], suggestion="faq",
+                                                  target_url="https://elsewhere.example/")]),
+                            {1: "How much is a puncture repair?"}, {"https://shop.example/"})
     assert gaps[0]["prompt_ids"] == [1] and gaps[0]["target_url"] is None
+
+    # Gaps the live model tied to the wrong prompt: a shared category word ("bike") is not a match.
+    prompts = {79: "What are good alternatives to Spoke & Chain for bike servicing?",
+               83: "How much should I expect to pay for bike fitting?",
+               86: "How does Northwind Cycle Works compare with Spoke & Chain?",
+               87: "Who offers the best bike fitting in Lakeside?"}
+    gaps, checks = T.ground_gaps(T.GapsOut(gaps=[
+        T.Gap(topic="Puncture repair pricing", why="y", prompt_ids=[86], suggestion="faq"),
+        T.Gap(topic="Bike servicing frequency", why="y", prompt_ids=[83], suggestion="faq"),
+        T.Gap(topic="Bike fitting pricing", why="y", prompt_ids=[79, 83], suggestion="faq"),
+        T.Gap(topic="Northwind Cycle Works vs Spoke & Chain", why="y", prompt_ids=[86], suggestion="comparison")]),
+        prompts, set())
+    assert [(g["topic"], g["prompt_ids"]) for g in gaps] == [("Bike fitting pricing", [83]),
+                                                              ("Northwind Cycle Works vs Spoke & Chain", [86])]
+    assert not checks[0]["passed"]
+    # A prompt made only of common words can still be matched.
+    gaps, _ = T.ground_gaps(T.GapsOut(gaps=[T.Gap(topic="Bike shop", why="y", prompt_ids=[1], suggestion="faq")]),
+                            {1: "bike shop", 2: "bike shop hours", 3: "bike shop prices"}, set())
+    assert gaps[0]["prompt_ids"] == [1]
 
     rep, checks = T.ground_report(T.ReportOut(summary="You rank #1 with 87% visibility.", priorities=[]), set(), set(), "12 36")
     assert any(c["check"] == "no_new_numbers" and not c["passed"] for c in checks)

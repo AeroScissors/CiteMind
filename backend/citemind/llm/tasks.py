@@ -10,10 +10,12 @@ from __future__ import annotations
 
 import json
 import re
+from collections import Counter
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field, field_validator
 
+from ..agents.text import content_tokens
 from ..optimisation.recommender import STRATEGIES
 from ..security.injection import detect_injection, new_injection, wrap_untrusted
 
@@ -189,10 +191,17 @@ def gaps_prompt(pages: list[dict[str, Any]], prompt_stats: list[dict[str, Any]],
             + json.dumps(stats) + "\n\nCompetitor gaps (observed): " + json.dumps(competitor_gaps[:10])[:4000])
 
 
-def ground_gaps(out: GapsOut, prompt_ids: set[int], urls: set[str]) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+def ground_gaps(out: GapsOut, prompts: dict[int, str], urls: set[str]) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Keep a cited prompt only if the gap's topic shares a word with it. Words in most prompts (brand,
+    category) say nothing about which prompt a gap is about, unless they are all a prompt has."""
+    words = {i: set(content_tokens(t)) for i, t in prompts.items()}
+    df = Counter(w for ws in words.values() for w in ws)
+    common = {w for w, n in df.items() if n > len(words) / 2}
+    distinct = {i: (ws - common) or ws for i, ws in words.items()}
     kept, checks = [], []
     for g in out.gaps:
-        ids = [i for i in g.prompt_ids if i in prompt_ids]
+        topic = set(content_tokens(g.topic))
+        ids = [i for i in g.prompt_ids if i in distinct and topic & distinct[i]]
         if not ids or detect_injection(g.topic + " " + g.why):
             checks.append({"check": "refers_to_known_prompts", "passed": False, "detail": g.topic[:80]})
             continue

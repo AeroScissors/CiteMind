@@ -154,7 +154,7 @@ def step_analyse(ctx: StepContext) -> dict[str, Any]:
         out, cached = r.structured("content_gaps", T.GapsOut, task=T.GAPS_TASK,
                                    user=T.gaps_prompt(pages, stats, ctx.outputs.get("competitors", {}).get("gaps", [])),
                                    mock=lambda: T.mock_gaps(stats))
-        kept, checks = T.ground_gaps(out, {s["prompt_id"] for s in stats}, {p["url"] for p in pages})
+        kept, checks = T.ground_gaps(out, {s["prompt_id"]: s["text"] for s in stats}, {p["url"] for p in pages})
         _save(ctx, r, "content_gaps", kept, checks, cached=cached)
         ctx.emit("finding", f"Model found {len(kept)} content gap(s) tied to benchmark prompts")
 
