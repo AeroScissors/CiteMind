@@ -39,7 +39,10 @@ test("demo workflow: onboard, watch the run, review evidence and approve", async
   await expect(offerings.getByRole("status")).toContainText("Saved");
 
   await page.getByRole("link", { name: "Recommendations" }).click();
+  // Wait until it is saved: the experiments page only refetches every 8 s, longer than the expect timeout.
+  const saved = page.waitForResponse((r) => r.url().endsWith("/decision") && r.ok());
   await page.getByRole("button", { name: "Approve and start experiment" }).first().click();
+  await saved;
   await page.getByRole("link", { name: "Experiments" }).click();
   await expect(page.getByRole("button", { name: "Mark as implemented" }).first()).toBeVisible();
 
